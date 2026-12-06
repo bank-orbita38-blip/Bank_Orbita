@@ -685,11 +685,9 @@
     nitHistory.push(nitMultiplier);
     if (nitHistory.length > 25) nitHistory.shift();
 
-    if (activeStakeWon > 0) {
-      currentWonValue = Number((activeStakeWon * nitMultiplier).toFixed(2));
-    } else {
-      currentWonValue = 0;
-    }
+    currentWonValue = activeStakeWon > 0
+      ? Number((activeStakeWon * nitMultiplier).toFixed(2))
+      : 0;
     updateNitLabels();
 
     if (document.getElementById("sec-nitkoin").classList.contains("active")) {
@@ -723,14 +721,14 @@
 
   function putNitWon() {
     clearRedAlert();
-    const amt = parseFloat(document.getElementById("nitAmount").value);
+    const amt = Number(parseFloat(document.getElementById("nitAmount").value).toFixed(2));
     if (!amt || amt <= 0) {
       showRedAlert("Düzgün WON məbləği daxil edin!");
       return;
     }
 
     const balEl = document.getElementById("uBalance");
-    const currentBal = parseFloat(balEl.textContent) || 0;
+    const currentBal = Number((parseFloat(balEl.textContent) || 0).toFixed(2));
     if (amt > currentBal) {
       showRedAlert("Balansda kifayət qədər WON yoxdur!");
       return;
@@ -759,7 +757,7 @@
     }
 
     const balEl = document.getElementById("uBalance");
-    const currentBal = parseFloat(balEl.textContent) || 0;
+    const currentBal = Number((parseFloat(balEl.textContent) || 0).toFixed(2));
     const newBal = Number((currentBal + payout).toFixed(2));
     balEl.textContent = newBal.toFixed(2);
     if (stateData) {

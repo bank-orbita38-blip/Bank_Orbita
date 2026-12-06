@@ -4,10 +4,94 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>BANK Orbita</title>
+  <style>
+    body { margin:0; font-family:sans-serif; background:#0b132b; color:#f8f9fa; padding:20px; }
+    .box { max-width:480px; margin:20px auto; background:#1c2541; padding:20px; border-radius:14px; }
+    input, button { width:100%; padding:12px; margin:8px 0; border-radius:8px; border:none; font-size:16px; box-sizing:border-box; }
+    input { background:#0b132b; color:#fff; border:1px solid #3a506b; }
+    button { background:#3a86ff; color:#fff; font-weight:bold; cursor:pointer; }
+    .bal { font-size:28px; font-weight:bold; color:#4cc9f0; margin:10px 0; }
+    .msg { color:#ff6b6b; min-height:20px; font-size:14px; }
+    .row { display:flex; gap:8px; }
+    .hide { display:none; }
+  </style>
 </head>
-<body style="background:#0b132b;color:#f8f9fa;font-family:sans-serif;text-align:center;padding:40px;">
-  <h1>BANK Orbita</h1>
-  <p>Sistem aktivdir.</p>
-  <a href="https://orbita-production-4549c989.up.railway.app" style="color:#3a86ff;">ORBİTA-ya keç</a>
+<body>
+  <div class="box" id="loginBox">
+    <h2>BANK Orbita</h2>
+    <p>ORBİTA hesabının kodu (PIN) ilə daxil ol:</p>
+    <input id="codeInput" type="password" placeholder="ORBİTA kodun (PIN)" />
+    <button onclick="login()">Daxil ol</button>
+    <div class="msg" id="loginMsg"></div>
+  </div>
+
+  <div class="box hide" id="panelBox">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong id="userTitle">Hesab</strong>
+      <button style="width:auto;padding:8px 14px;background:#ef476f;" onclick="logout()">Çıxış</button>
+    </div>
+    <div class="bal" id="wonBal">0 WON</div>
+
+    <h3>WON Köçürmə</h3>
+    <input id="toCode" placeholder="Qəbul edənin kodu və ya hesabı" />
+    <input id="sendAmt" type="number" placeholder="Məbləğ (WON)" />
+    <button onclick="transfer()">Göndər</button>
+    <div class="msg" id="actionMsg"></div>
+  </div>
+
+  <script>
+    let currentUser = null;
+
+    async function login() {
+      const code_pin = document.getElementById("codeInput").value.trim();
+      const msg = document.getElementById("loginMsg");
+      msg.textContent = "";
+      if (!code_pin) { msg.textContent = "Kodu yaz!"; return; }
+
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ code_pin })
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || out.ok === false) {
+        msg.textContent = out.message || "Kod səhvdir və ya ORBİTA hesabı tapılmadı.";
+        return;
+      }
+      currentUser = out.data || out;
+      showPanel();
+    }
+
+    function showPanel() {
+      document.getElementById("loginBox").classList.add("hide");
+      document.getElementById("panelBox").classList.remove("hide");
+      const bal = currentUser.won_balance ?? currentUser.balance ?? 0;
+      document.getElementById("wonBal").textContent = bal + " WON";
+      if (currentUser.username) {
+        document.getElementById("userTitle").textContent = currentUser.username;
+      }
+    }
+
+    async function transfer() {
+      const target = document.getElementById("toCode").value.trim();
+      const amount = Number(document.getElementById("sendAmt").value);
+      const msg = document.getElementById("actionMsg");
+      msg.textContent = "";
+      const res = await fetch("/api/transfer", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ to: target, amount })
+      });
+      const out = await res.json().catch(() => ({}));
+      msg.textContent = out.message || (res.ok ? "Göndərildi!" : "Xəta baş verdi.");
+      if (res.ok && out.data) { currentUser = out.data; showPanel(); }
+    }
+
+    function logout() {
+      currentUser = null;
+      document.getElementById("panelBox").classList.add("hide");
+      document.getElementById("loginBox").classList.remove("hide");
+    }
+  </script>
 </body>
 </html>

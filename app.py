@@ -95,17 +95,15 @@ def call_orbita_sync(username, code_pin="", action="check", amount=0.0):
                 "action": action,
                 "amount": round(float(amount), 2),
             },
-            timeout=2.5,
+            timeout=3,
         )
         data = r.json() if r.content else {}
         if r.status_code == 200 and isinstance(data, dict) and data.get("ok") is True:
             return data, None, False
         msg = (data.get("message") if isinstance(data, dict) else None) or "Bu ad ORBİTA-da yoxdur və ya kod yanlışdır!"
-        # ORBİTA cavab verib, amma hesab və ya kod uyğun deyil
         return None, msg, False
     except Exception:
-        # ORBİTA servisinə ümumiyyətlə çatmaq olmur (network_down = True)
-        return None, "ORBİTA ilə əlaqə qurulmadı!", True
+        return None, "ORBİTA ilə əlaqə qurulmadı! Yenidən yoxlayın.", True
 
 
 def sync_orbita_points_to_loan(user_row, new_pts):
@@ -181,7 +179,6 @@ def api_login():
     data = request.get_json(force=True) or {}
     username = (data.get("username") or "").strip()
     code_pin = (data.get("code_pin") or "").strip()
-    synced_points = data.get("orbita_points")
 
     if not username or not code_pin:
         return jsonify({"ok": False, "message": "Zəhmət olmasa həm adı, həm də kodu daxil edin!"}), 400
@@ -195,38 +192,16 @@ def api_login():
     if orb_err:
         if not network_down:
             conn.close()
-            return jsonify({"ok": False, "message": orb_err}), 401
+            return jsonify({"ok": False, "message": orb_err or "Bu ad ORBİTA-da yoxdur!"}), 401
 
-        # ORBİTA servisi cavab vermirsə, yerli bazadakı hesabı yoxla
-        if existing:
-            if existing["is_deleted"]:
-                conn.close()
-                return jsonify({"ok": False, "message": "Bu hesab silinib."}), 403
-            if existing["code_pin"] != code_pin:
-                conn.close()
-                return jsonify({"ok": False, "message": "Kod (PIN) yanlışdır!"}), 401
-            pts_val = float(synced_points) if isinstance(synced_points, (int, float)) else float(existing["orbita_points"] or 0)
-            won_bal, new_pts, loan_rem, loan_weekly, loan_weeks = sync_orbita_points_to_loan(existing, pts_val)
-            cur.execute("""
-                UPDATE users
-                SET won_balance = ?, orbita_points = ?, loan_remaining = ?, loan_weekly = ?, loan_weeks_left = ?
-                WHERE id = ?
-            """, (won_bal, new_pts, loan_rem, loan_weekly, loan_weeks, existing["id"]))
-            conn.commit()
+        # Şəbəkə xətası olsa belə, yalnız əvvəldən bazada olan və kodu düz olan hesabı burax; yeni/olmayan adı BURAXMA
+        if existing and not existing["is_deleted"] and existing["code_pin"] == code_pin:
             conn.close()
             session["username"] = existing["username"]
             return jsonify({"ok": True, "data": get_user_payload(existing["username"])})
 
-        pts_val = float(synced_points) if isinstance(synced_points, (int, float)) else 0.0
-        cur.execute("""
-            INSERT INTO users (username, code_pin, won_balance, orbita_points, created_at)
-            VALUES (?, ?, ?, ?, ?)
-        """, (username, code_pin, pts_val, pts_val, datetime.now().isoformat()))
-        conn.commit()
         conn.close()
-        add_history(username, "QEYDİYYAT", f"BANK Orbita hesabı açıldı (Bal: {pts_val})", pts_val)
-        session["username"] = username
-        return jsonify({"ok": True, "data": get_user_payload(username)})
+        return jsonify({"ok": False, "message": orb_err}), 401
 
     real_name = (orb_data.get("username") or username).strip()
     orbita_won = float(orb_data.get("won_balance", orb_data.get("orbita_points", 0)) or 0)

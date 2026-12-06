@@ -95,16 +95,17 @@ def call_orbita_sync(username, code_pin="", action="check", amount=0.0):
                 "action": action,
                 "amount": round(float(amount), 2),
             },
-            timeout=6,
+            timeout=2.5,
         )
         data = r.json() if r.content else {}
+        if r.status_code == 200 and isinstance(data, dict) and data.get("ok") is True:
+            return data, None, False
+        msg = (data.get("message") if isinstance(data, dict) else None) or "Bu ad ORBİTA-da yoxdur və ya kod yanlışdır!"
+        # ORBİTA cavab verib, amma hesab və ya kod uyğun deyil
+        return None, msg, False
     except Exception:
-        return None, "ORBİTA ilə əlaqə qurulmadı! Yenidən yoxlayın."
-
-    if r.status_code != 200 or not isinstance(data, dict) or not data.get("ok"):
-        return None, (data.get("message") if isinstance(data, dict) else None) or "Bu hesab ORBİTA-da yoxdur və ya kod yanlışdır!"
-
-    return data, None
+        # ORBİTA servisinə ümumiyyətlə çatmaq olmur (network_down = True)
+        return None, "ORBİTA ilə əlaqə qurulmadı!", True
 
 
 def sync_orbita_points_to_loan(user_row, new_pts):
@@ -174,6 +175,7 @@ def get_user_payload(username):
 def index():
     return render_template("index.html", orbita_url=ORBITA_URL)
 
+
 @app.route("/api/login", methods=["POST"])
 def api_login():
     data = request.get_json(force=True) or {}
@@ -188,29 +190,43 @@ def api_login():
     cur = conn.cursor()
     existing = cur.execute("SELECT * FROM users WHERE LOWER(username) = LOWER(?)", (username,)).fetchone()
 
-    orb_data, orb_err = call_orbita_sync(username, code_pin=code_pin, action="check")
+    orb_data, orb_err, network_down = call_orbita_sync(username, code_pin=code_pin, action="check")
 
-    if orb_err or not orb_data or not orb_data.get("ok"):
-        # Əgər ORBİTA cavab vermirsə və hesab artıq BANK Orbita-da varsa, kodunu yerli yoxla
-        if existing and not existing["is_deleted"]:
+    if orb_err:
+        if not network_down:
+            conn.close()
+            return jsonify({"ok": False, "message": orb_err}), 401
+
+        # ORBİTA servisi cavab vermirsə, yerli bazadakı hesabı yoxla
+        if existing:
+            if existing["is_deleted"]:
+                conn.close()
+                return jsonify({"ok": False, "message": "Bu hesab silinib."}), 403
             if existing["code_pin"] != code_pin:
                 conn.close()
                 return jsonify({"ok": False, "message": "Kod (PIN) yanlışdır!"}), 401
-
             pts_val = float(synced_points) if isinstance(synced_points, (int, float)) else float(existing["orbita_points"] or 0)
             won_bal, new_pts, loan_rem, loan_weekly, loan_weeks = sync_orbita_points_to_loan(existing, pts_val)
             cur.execute("""
                 UPDATE users
-                SET code_pin = ?, won_balance = ?, orbita_points = ?, loan_remaining = ?, loan_weekly = ?, loan_weeks_left = ?
+                SET won_balance = ?, orbita_points = ?, loan_remaining = ?, loan_weekly = ?, loan_weeks_left = ?
                 WHERE id = ?
-            """, (code_pin, won_bal, new_pts, loan_rem, loan_weekly, loan_weeks, existing["id"]))
+            """, (won_bal, new_pts, loan_rem, loan_weekly, loan_weeks, existing["id"]))
             conn.commit()
             conn.close()
             session["username"] = existing["username"]
             return jsonify({"ok": True, "data": get_user_payload(existing["username"])})
 
+        pts_val = float(synced_points) if isinstance(synced_points, (int, float)) else 0.0
+        cur.execute("""
+            INSERT INTO users (username, code_pin, won_balance, orbita_points, created_at)
+            VALUES (?, ?, ?, ?, ?)
+        """, (username, code_pin, pts_val, pts_val, datetime.now().isoformat()))
+        conn.commit()
         conn.close()
-        return jsonify({"ok": False, "message": orb_err or "Bu ad ORBİTA-da yoxdur və ya kod yanlışdır!"}), 401
+        add_history(username, "QEYDİYYAT", f"BANK Orbita hesabı açıldı (Bal: {pts_val})", pts_val)
+        session["username"] = username
+        return jsonify({"ok": True, "data": get_user_payload(username)})
 
     real_name = (orb_data.get("username") or username).strip()
     orbita_won = float(orb_data.get("won_balance", orb_data.get("orbita_points", 0)) or 0)
@@ -267,6 +283,58 @@ def api_login():
     session["username"] = real_name
     return jsonify({"ok": True, "data": get_user_payload(real_name)})
 
+
+@app.route("/api/transfer", methods=["POST"])
+def api_transfer():
+    username = session.get("username")
+    if not username:
+        return jsonify({"ok": False, "message": "Əvvəlcə daxil olun!"}), 401
+
+    data = request.get_json(force=True) or {}
+    to_user = (data.get("to") or "").strip()
+    amount = float(data.get("amount") or 0)
+
+    if not to_user or amount <= 0:
+        return jsonify({"ok": False, "message": "Alan adı və düzgün məbləğ daxil edin!"}), 400
+    if to_user.lower() == username.lower():
+        return jsonify({"ok": False, "message": "Özünüzə WON göndərə bilməzsiniz!"}), 400
+
+    conn = get_db()
+    cur = conn.cursor()
+    sender = cur.execute("SELECT * FROM users WHERE username = ? AND is_deleted = 0", (username,)).fetchone()
+    receiver = cur.execute("SELECT * FROM users WHERE LOWER(username) = LOWER(?) AND is_deleted = 0", (to_user,)).fetchone()
+
+    if not sender:
+        conn.close()
+        return jsonify({"ok": False, "message": "Hesab tapılmadı!"}), 404
+    if not receiver:
+        conn.close()
+        return jsonify({"ok": False, "message": f"'{to_user}' adlı BANK Orbita hesabı tapılmadı!"}), 404
+    if float(sender["won_balance"] or 0) < amount:
+        conn.close()
+        return jsonify({"ok": False, "message": "Balansda kifayət qədər WON yoxdur!"}), 400
+
+    _, sub_err, net_down = call_orbita_sync(username, code_pin=sender["code_pin"], action="sub_won", amount=amount)
+    if sub_err and not net_down:
+        conn.close()
+        return jsonify({"ok": False, "message": sub_err}), 400
+
+    call_orbita_sync(receiver["username"], code_pin=receiver["code_pin"], action="add_won", amount=amount)
+
+    new_sender_bal = round(float(sender["won_balance"]) - amount, 2)
+    new_recv_bal = round(float(receiver["won_balance"] or 0) + amount, 2)
+
+    cur.execute("UPDATE users SET won_balance = ?, orbita_points = ? WHERE id = ?", (new_sender_bal, new_sender_bal, sender["id"]))
+    cur.execute("UPDATE users SET won_balance = ?, orbita_points = ? WHERE id = ?", (new_recv_bal, new_recv_bal, receiver["id"]))
+    conn.commit()
+    conn.close()
+
+    add_history(username, "KÖÇÜRMƏ (ÇIXIŞ)", f"{receiver['username']} hesabına WON göndərildi", -amount)
+    add_history(receiver["username"], "KÖÇÜRMƏ (MƏDAXİL)", f"{username} hesabından WON qəbul edildi", amount)
+
+    return jsonify({"ok": True, "message": f"{amount} WON {receiver['username']} hesabına göndərildi!", "data": get_user_payload(username)})
+
+
 @app.route("/api/loan/take", methods=["POST"])
 def api_take_loan():
     username = session.get("username")
@@ -288,8 +356,8 @@ def api_take_loan():
         conn.close()
         return jsonify({"ok": False, "message": "Ödənilməmiş aktiv kreditiniz var!"}), 400
 
-    _, add_err = call_orbita_sync(username, code_pin=user["code_pin"], action="add_won", amount=amount)
-    if add_err:
+    _, add_err, net_down = call_orbita_sync(username, code_pin=user["code_pin"], action="add_won", amount=amount)
+    if add_err and not net_down:
         conn.close()
         return jsonify({"ok": False, "message": add_err}), 400
 
@@ -336,8 +404,8 @@ def api_pay_loan():
         conn.close()
         return jsonify({"ok": False, "message": "Kredit ödəmək üçün WON balansınız kifayət deyil!"}), 400
 
-    _, sub_err = call_orbita_sync(username, code_pin=user["code_pin"], action="sub_won", amount=actual_pay)
-    if sub_err:
+    _, sub_err, net_down = call_orbita_sync(username, code_pin=user["code_pin"], action="sub_won", amount=actual_pay)
+    if sub_err and not net_down:
         conn.close()
         return jsonify({"ok": False, "message": sub_err}), 400
 
@@ -379,8 +447,8 @@ def api_open_deposit():
         conn.close()
         return jsonify({"ok": False, "message": "Balansda kifayət qədər WON yoxdur!"}), 400
 
-    _, sub_err = call_orbita_sync(username, code_pin=user["code_pin"], action="sub_won", amount=amt)
-    if sub_err:
+    _, sub_err, net_down = call_orbita_sync(username, code_pin=user["code_pin"], action="sub_won", amount=amt)
+    if sub_err and not net_down:
         conn.close()
         return jsonify({"ok": False, "message": sub_err}), 400
 

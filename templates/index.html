@@ -294,10 +294,13 @@
     <div class="card">
       <h2 style="margin-top:0;">BANK Orbita-ya Giriş</h2>
       <p class="muted">
-        ORBİTA əsas tətbiqi ilə əlaqəli işləyir. ORBİTA-dakı adınız və kodunuzla daxil olun.
+        2 ad sistemi: <strong>ORBİTA Adı</strong> hesabın yoxlanması üçündür, <strong>BANK Orbita Adı</strong> isə bankdakı görünən hesab adıdır.
       </p>
-      <label for="loginName">İstifadəçi Adı (ORBİTA adı ilə eyni)</label>
-      <input id="loginName" type="text" placeholder="Məsələn: elvin_orbita" autocomplete="username" />
+      <label for="loginName">1. ORBİTA İstifadəçi Adı (Məcburi)</label>
+      <input id="loginName" type="text" placeholder="ORBİTA-dakı adınız" autocomplete="username" oninput="syncBankNameHint()" />
+
+      <label for="bankAccountName">2. BANK Orbita Hesab Adı (Boş qalsa ORBİTA adı yazılır)</label>
+      <input id="bankAccountName" type="text" placeholder="Bankdakı hesab adınız (istəyə bağlı)" />
 
       <label for="loginCode">Kod (PIN / Şifrə)</label>
       <input id="loginCode" type="password" placeholder="4-6 rəqəmli kod" autocomplete="current-password" />
@@ -312,7 +315,9 @@
   <div class="container" id="mainScreen" style="display:none;">
     <div class="section active" id="sec-home">
       <div class="balance-box">
-        <div class="muted" style="color:#e2e8f0;">İstifadəçi: <strong id="uName">-</strong></div>
+        <div class="muted" style="color:#e2e8f0;">
+          BANK Adı: <strong id="uName">-</strong> | ORBİTA Adı: <strong id="uOrbitaName">-</strong>
+        </div>
         <div class="balance-amount"><span id="uBalance">0.00</span> WON</div>
         <div style="font-size:13px;">ORBİTA Balı: <strong id="uOrbitaPts">0.00</strong> WON</div>
       </div>
@@ -458,6 +463,18 @@
     box.classList.remove("show");
   }
 
+  function syncBankNameHint() {
+    const orbName = document.getElementById("loginName").value.trim();
+    const bankInput = document.getElementById("bankAccountName");
+    if (!bankInput.dataset.manualEdited) {
+      bankInput.placeholder = orbName ? `Bank adı (boş qalsa: ${orbName})` : "Bankdakı hesab adınız (istəyə bağlı)";
+    }
+  }
+
+  document.getElementById("bankAccountName").addEventListener("input", (e) => {
+    e.target.dataset.manualEdited = e.target.value.trim() ? "1" : "";
+  });
+
   document.getElementById("dotsBtn").addEventListener("click", (e) => {
     e.stopPropagation();
     document.getElementById("dropdownPanel").classList.toggle("open");
@@ -496,13 +513,16 @@
   async function loginUser() {
     clearRedAlert();
     const btn = document.getElementById("loginBtn");
-    const username = document.getElementById("loginName").value.trim();
+    const orbitaUsername = document.getElementById("loginName").value.trim();
+    const customBankName = document.getElementById("bankAccountName").value.trim();
     const code_pin = document.getElementById("loginCode").value.trim();
 
-    if (!username || !code_pin) {
-      showRedAlert("Zəhmət olmasa həm adı, həm də kodu daxil edin!");
+    if (!orbitaUsername || !code_pin) {
+      showRedAlert("Zəhmət olmasa həm ORBİTA adını, həm də kodu daxil edin!");
       return;
     }
+
+    const displayBankName = customBankName || orbitaUsername;
 
     btn.disabled = true;
     btn.textContent = "Yoxlanılır...";
@@ -510,17 +530,32 @@
       const res = await fetch("/api/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, code_pin })
+        body: JSON.stringify({
+          username: orbitaUsername,
+          orbita_username: orbitaUsername,
+          bank_username: displayBankName,
+          code_pin
+        })
       });
       const out = await res.json();
       if (!out.ok) {
         showRedAlert(out.message || "Giriş alınmadı!");
         return;
       }
-      const finalName = out.data?.username || username;
-      localStorage.setItem("bank_orbita_user", finalName);
+
+      const resolvedOrbitaName = out.data?.orbita_username || out.data?.username || orbitaUsername;
+      const resolvedBankName = out.data?.bank_username || displayBankName;
+
+      localStorage.setItem("bank_orbita_user", resolvedOrbitaName);
+      localStorage.setItem("bank_orbita_bank_name", resolvedBankName);
+
+      if (out.data && typeof out.data === "object") {
+        out.data.orbita_username = resolvedOrbitaName;
+        out.data.bank_username = resolvedBankName;
+      }
+
       renderApp(out.data);
-      showToast("BANK Orbita-ya xoş gəldiniz!");
+      showToast(`Xoş gəldiniz! Bank: ${resolvedBankName} | ORBİTA: ${resolvedOrbitaName}`);
     } catch (err) {
       showRedAlert("Serverlə əlaqə xətası baş verdi!");
     } finally {
@@ -533,7 +568,8 @@
     stateData = payload;
     const u = payload.user || payload;
 
-    const uname = u.username || localStorage.getItem("bank_orbita_user") || "-";
+    const orbName = u.orbita_username || u.username || localStorage.getItem("bank_orbita_user") || "-";
+    const bankName = u.bank_username || localStorage.getItem("bank_orbita_bank_name") || orbName;
     const wonBal = Number(u.won_balance ?? u.balance ?? 0);
     const orbitaPts = Number(u.orbita_points ?? 0);
     const loanRem = Number(u.loan_remaining ?? 0);
@@ -547,7 +583,8 @@
     document.getElementById("mainScreen").style.display = "block";
     document.getElementById("bottomNav").style.display = "grid";
 
-    document.getElementById("uName").textContent = uname;
+    document.getElementById("uName").textContent = bankName;
+    document.getElementById("uOrbitaName").textContent = orbName;
     document.getElementById("uBalance").textContent = wonBal.toFixed(2);
     document.getElementById("uOrbitaPts").textContent = orbitaPts.toFixed(2);
     document.getElementById("uLoanRem").textContent = loanRem.toFixed(2) + " WON";
@@ -731,6 +768,7 @@
     }
 
     localStorage.removeItem("bank_orbita_user");
+    localStorage.removeItem("bank_orbita_bank_name");
     document.getElementById("mainScreen").style.display = "none";
     document.getElementById("bottomNav").style.display = "none";
     document.getElementById("authScreen").style.display = "block";
@@ -742,4 +780,4 @@
   }
 </script>
 </body>
-          </html>
+</html>

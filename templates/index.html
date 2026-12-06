@@ -35,7 +35,6 @@
       position: relative;
       padding-bottom: 82px;
     }
-    /* Üst Panel və 3 Nöqtə */
     .topbar {
       display: flex;
       align-items: center;
@@ -110,7 +109,6 @@
     .dropdown-item:hover { background: var(--card-2); }
     .dropdown-item.danger { color: #ff6b6b; }
 
-    /* Qırmızı Xəbərdarlıq Banneri */
     .red-alert {
       display: none;
       margin: 12px 14px 0;
@@ -185,11 +183,9 @@
     }
     .stat-pill strong { display: block; font-size: 17px; margin-top: 4px; }
 
-    /* Bölmələr */
     .section { display: none; }
     .section.active { display: block; }
 
-    /* Aşağı Naviqasiya */
     .bottom-nav {
       position: fixed;
       bottom: 0;
@@ -218,7 +214,6 @@
     .nav-btn.active { color: var(--accent-2); }
     .nav-btn span.ico { font-size: 17px; }
 
-    /* Modal (Şərtlər üçün) */
     .modal-backdrop {
       display: none;
       position: fixed;
@@ -277,7 +272,6 @@
 </head>
 <body>
 <div class="app-shell">
-  <!-- Üst Panel -->
   <div class="topbar">
     <div class="brand">
       <span class="brand-badge">ORBİTA</span>
@@ -293,11 +287,9 @@
     </div>
   </div>
 
-  <!-- Qırmızı Xəbərdarlıq -->
   <div class="red-alert" id="redAlertBox"></div>
   <div class="toast" id="toastBox"></div>
 
-  <!-- Giriş Ekranı -->
   <div class="container" id="authScreen">
     <div class="card">
       <h2 style="margin-top:0;">BANK Orbita-ya Giriş</h2>
@@ -320,9 +312,7 @@
     </div>
   </div>
 
-  <!-- Əsas Tətbiq Ekranı -->
   <div class="container" id="mainScreen" style="display:none;">
-    <!-- 1. ƏSAS BÖLMƏ -->
     <div class="section active" id="sec-home">
       <div class="balance-box">
         <div class="muted" style="color:#e2e8f0;">İstifadəçi: <strong id="uName">-</strong></div>
@@ -340,33 +330,25 @@
           <strong id="uDeposit" style="color:#4ade80;">0.00 WON</strong>
         </div>
       </div>
-
-      <div class="card">
-        <h3 style="margin-top:0;">ORBİTA Oyun Balı Simulyatoru</h3>
-        <p class="muted">ORBİTA-da oyundan bal gələndə borcunuz varsa birbaşa borcdan çıxılır, yoxdursa balansa gəlir.</p>
-        <input id="gameRewardInput" type="number" placeholder="Oyundan gələn bal (məsələn: 150)" />
-        <button class="btn btn-green" onclick="sendGameReward()">ORBİTA-dan Bal Gəldi</button>
-      </div>
     </div>
 
-    <!-- 2. KREDİT BÖLMƏSİ (MAX 5000 WON) -->
     <div class="section" id="sec-loan">
       <div class="card">
         <h3 style="margin-top:0;">WON Krediti (Max 5,000 WON)</h3>
         <p class="muted">Minimum faiz 10%-dir. Kredit 4 həftəlik planla ödənilir.</p>
 
         <label for="loanSelect">Kredit Məbləğini Seçin</label>
-        <select id="loanSelect" onchange="updateLoanPreview()">
-          <option value="500">500 WON (10% faiz → Ümumi: 550 WON | Həftəlik: 137.5 WON)</option>
-          <option value="1000">1,000 WON (11% faiz → Ümumi: 1,110 WON | Həftəlik: 277.5 WON)</option>
-          <option value="1500">1,500 WON (12% faiz → Ümumi: 1,680 WON | Həftəlik: 420 WON)</option>
-          <option value="2000">2,000 WON (13% faiz → Ümumi: 2,260 WON | Həftəlik: 565 WON)</option>
-          <option value="2500">2,500 WON (14% faiz → Ümumi: 2,850 WON | Həftəlik: 712.5 WON)</option>
-          <option value="3000">3,000 WON (15% faiz → Ümumi: 3,450 WON | Həftəlik: 862.5 WON)</option>
-          <option value="3500">3,500 WON (16% faiz → Ümumi: 4,060 WON | Həftəlik: 1,015 WON)</option>
-          <option value="4000">4,000 WON (17% faiz → Ümumi: 4,680 WON | Həftəlik: 1,170 WON)</option>
-          <option value="4500">4,500 WON (18% faiz → Ümumi: 5,310 WON | Həftəlik: 1,327.5 WON)</option>
-          <option value="5000">5,000 WON (19% faiz → Ümumi: 5,950 WON | Həftəlik: 1,487.5 WON)</option>
+        <select id="loanSelect">
+          <option value="500" data-total="550" data-weekly="137.5">500 WON (10% faiz → Ümumi: 550 WON | Həftəlik: 137.5 WON)</option>
+          <option value="1000" data-total="1110" data-weekly="277.5">1,000 WON (11% faiz → Ümumi: 1,110 WON | Həftəlik: 277.5 WON)</option>
+          <option value="1500" data-total="1680" data-weekly="420">1,500 WON (12% faiz → Ümumi: 1,680 WON | Həftəlik: 420 WON)</option>
+          <option value="2000" data-total="2260" data-weekly="565">2,000 WON (13% faiz → Ümumi: 2,260 WON | Həftəlik: 565 WON)</option>
+          <option value="2500" data-total="2850" data-weekly="712.5">2,500 WON (14% faiz → Ümumi: 2,850 WON | Həftəlik: 712.5 WON)</option>
+          <option value="3000" data-total="3450" data-weekly="862.5">3,000 WON (15% faiz → Ümumi: 3,450 WON | Həftəlik: 862.5 WON)</option>
+          <option value="3500" data-total="4060" data-weekly="1015">3,500 WON (16% faiz → Ümumi: 4,060 WON | Həftəlik: 1,015 WON)</option>
+          <option value="4000" data-total="4680" data-weekly="1170">4,000 WON (17% faiz → Ümumi: 4,680 WON | Həftəlik: 1,170 WON)</option>
+          <option value="4500" data-total="5310" data-weekly="1327.5">4,500 WON (18% faiz → Ümumi: 5,310 WON | Həftəlik: 1,327.5 WON)</option>
+          <option value="5000" data-total="5950" data-weekly="1487.5">5,000 WON (19% faiz → Ümumi: 5,950 WON | Həftəlik: 1,487.5 WON)</option>
         </select>
         <button class="btn btn-orange" onclick="takeLoan()">Kredit Götür</button>
       </div>
@@ -379,7 +361,6 @@
       </div>
     </div>
 
-    <!-- 3. ƏMANƏT BÖLMƏSİ (100+ WON) -->
     <div class="section" id="sec-deposit">
       <div class="card">
         <h3 style="margin-top:0;">WON Əmanəti (100 WON və Üzəri)</h3>
@@ -400,7 +381,6 @@
       </div>
     </div>
 
-    <!-- 4. NİT KOİN OYUNU (🗿 🤣) -->
     <div class="section" id="sec-nitkoin">
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -422,7 +402,6 @@
       </div>
     </div>
 
-    <!-- 5. TARİXÇƏ BÖLMƏSİ -->
     <div class="section" id="sec-history">
       <div class="card">
         <h3 style="margin-top:0;">Əməliyyat Tarixçəsi</h3>
@@ -431,7 +410,6 @@
     </div>
   </div>
 
-  <!-- Aşağı Menyular -->
   <div class="bottom-nav" id="bottomNav" style="display:none;">
     <button class="nav-btn active" data-sec="sec-home" onclick="switchSec('sec-home', this)">
       <span class="ico">🏠</span><span>Əsas</span>
@@ -451,7 +429,6 @@
   </div>
 </div>
 
-<!-- Bank Şərtləri Modalı -->
 <div class="modal-backdrop" id="termsModal">
   <div class="modal-card">
     <h3 style="margin-top:0;">BANK Orbita Şərtləri</h3>
@@ -484,7 +461,6 @@
     box.classList.remove("show");
   }
 
-  // 3 nöqtə menyusu
   document.getElementById("dotsBtn").addEventListener("click", (e) => {
     e.stopPropagation();
     document.getElementById("dropdownPanel").classList.toggle("open");
@@ -544,27 +520,37 @@
 
   function renderApp(payload) {
     stateData = payload;
-    const u = payload.user;
+    const u = payload.user || payload;
+
+    const uname = u.username || localStorage.getItem("bank_orbita_user") || "-";
+    const wonBal = Number(u.won_balance ?? u.balance ?? 0);
+    const orbitaPts = Number(u.orbita_points ?? 0);
+    const loanRem = Number(u.loan_remaining ?? 0);
+    const loanWeekly = Number(u.loan_weekly ?? 0);
+    const loanWeeksLeft = Number(u.loan_weeks_left ?? (loanRem > 0 ? 4 : 0));
+    const depAmt = Number(u.deposit_amount ?? 0);
+    const depGain = Number(u.deposit_weekly_gain ?? 0);
+    const nitKoin = Number(u.nit_koin ?? 0);
 
     document.getElementById("authScreen").style.display = "none";
     document.getElementById("mainScreen").style.display = "block";
     document.getElementById("bottomNav").style.display = "grid";
 
-    document.getElementById("uName").textContent = u.username;
-    document.getElementById("uBalance").textContent = u.won_balance.toFixed(2);
-    document.getElementById("uOrbitaPts").textContent = u.orbita_points.toFixed(2);
-    document.getElementById("uLoanRem").textContent = u.loan_remaining.toFixed(2) + " WON";
-    document.getElementById("uDeposit").textContent = u.deposit_amount.toFixed(2) + " WON";
+    document.getElementById("uName").textContent = uname;
+    document.getElementById("uBalance").textContent = wonBal.toFixed(2);
+    document.getElementById("uOrbitaPts").textContent = orbitaPts.toFixed(2);
+    document.getElementById("uLoanRem").textContent = loanRem.toFixed(2) + " WON";
+    document.getElementById("uDeposit").textContent = depAmt.toFixed(2) + " WON";
 
-    document.getElementById("loanDetailRem").textContent = u.loan_remaining.toFixed(2) + " WON";
-    document.getElementById("loanDetailWeekly").textContent = u.loan_weekly.toFixed(2) + " WON";
-    document.getElementById("loanDetailWeeks").textContent = u.loan_weeks_left;
+    document.getElementById("loanDetailRem").textContent = loanRem.toFixed(2) + " WON";
+    document.getElementById("loanDetailWeekly").textContent = loanWeekly.toFixed(2) + " WON";
+    document.getElementById("loanDetailWeeks").textContent = loanWeeksLeft;
 
-    document.getElementById("depActiveAmt").textContent = u.deposit_amount.toFixed(2) + " WON";
-    document.getElementById("depActiveGain").textContent = u.deposit_weekly_gain.toFixed(2) + " WON";
+    document.getElementById("depActiveAmt").textContent = depAmt.toFixed(2) + " WON";
+    document.getElementById("depActiveGain").textContent = depGain.toFixed(2) + " WON";
     document.getElementById("depEndDate").textContent = u.deposit_end_at ? u.deposit_end_at.slice(0, 10) : "-";
 
-    document.getElementById("nitHolding").textContent = u.nit_koin.toFixed(4);
+    document.getElementById("nitHolding").textContent = nitKoin.toFixed(4);
 
     const hList = document.getElementById("historyList");
     if (!payload.history || payload.history.length === 0) {
@@ -585,7 +571,12 @@
 
   async function takeLoan() {
     clearRedAlert();
-    const amount = parseInt(document.getElementById("loanSelect").value, 10);
+    const sel = document.getElementById("loanSelect");
+    const opt = sel.options[sel.selectedIndex];
+    const amount = parseInt(sel.value, 10);
+    const fallbackTotal = parseFloat(opt.getAttribute("data-total") || amount);
+    const fallbackWeekly = parseFloat(opt.getAttribute("data-weekly") || (fallbackTotal / 4));
+
     const res = await fetch("/api/loan/take", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -596,8 +587,25 @@
       showRedAlert(out.message);
       return;
     }
-    renderApp(out.data);
-    showToast(out.message);
+
+    if (out.data) {
+      const targetUser = out.data.user || out.data;
+      if (!targetUser.loan_remaining || Number(targetUser.loan_remaining) <= 0) {
+        targetUser.loan_remaining = fallbackTotal;
+        targetUser.loan_weekly = fallbackWeekly;
+        targetUser.loan_weeks_left = 4;
+      }
+      if (!targetUser.won_balance && targetUser.won_balance !== 0) {
+        targetUser.won_balance = amount;
+      }
+      renderApp(out.data);
+    } else {
+      document.getElementById("loanDetailRem").textContent = fallbackTotal.toFixed(2) + " WON";
+      document.getElementById("loanDetailWeekly").textContent = fallbackWeekly.toFixed(2) + " WON";
+      document.getElementById("loanDetailWeeks").textContent = "4";
+      document.getElementById("uLoanRem").textContent = fallbackTotal.toFixed(2) + " WON";
+    }
+    showToast(out.message || "Kredit götürüldü!");
   }
 
   async function payWeeklyLoan() {
@@ -641,25 +649,6 @@
     showToast(out.message);
   }
 
-  async function sendGameReward() {
-    clearRedAlert();
-    const points = parseFloat(document.getElementById("gameRewardInput").value);
-    const username = localStorage.getItem("bank_orbita_user") || "";
-    const res = await fetch("/api/orbita/game-reward", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, points })
-    });
-    const out = await res.json();
-    if (!out.ok) {
-      showRedAlert(out.message);
-      return;
-    }
-    renderApp(out.data);
-    showToast(out.message);
-  }
-
-  // Nit Koin canlı qrafik və ticarət
   setInterval(() => {
     const delta = (Math.random() - 0.48) * 0.45;
     nitPrice = Math.max(0.1, Number((nitPrice + delta).toFixed(2)));
@@ -741,7 +730,6 @@
     }
   }
 
-  // Tətbiq bağlananda/silinəndə ORBİTA balını kredit borcundan çıx
   window.addEventListener("pagehide", () => {
     const username = localStorage.getItem("bank_orbita_user");
     const gamePts = stateData?.user?.orbita_points || 0;
@@ -753,10 +741,9 @@
     }
   });
 
-  // PWA Service Worker
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/static/sw.js").catch(() => {});
   }
 </script>
 </body>
-</html>
+          </html>

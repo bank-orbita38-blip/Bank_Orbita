@@ -101,8 +101,8 @@ def call_orbita_sync(username, code_pin="", action="check", amount=0.0):
     except Exception:
         return None, "ORBİTA ilə əlaqə qurulmadı! Yenidən yoxlayın."
 
-    if r.status_code != 200 or not data.get("ok"):
-        return None, data.get("message") or "Bu hesab ORBİTA-da yoxdur və ya kod səhvdir!"
+    if r.status_code != 200 or not isinstance(data, dict) or not data.get("ok"):
+        return None, (data.get("message") if isinstance(data, dict) else None) or "Bu hesab ORBİTA-da yoxdur və ya kod yanlışdır!"
 
     return data, None
 
@@ -186,8 +186,11 @@ def api_login():
 
     # ORBİTA-da hesab və kodun mövcudluğunu mütləq yoxla
     orb_data, orb_err = call_orbita_sync(username, code_pin=code_pin, action="check")
-    if orb_err:
-        return jsonify({"ok": False, "message": orb_err}), 401
+    if orb_err or not orb_data or not orb_data.get("ok"):
+        return jsonify({
+            "ok": False,
+            "message": orb_err or "Bu ad ORBİTA-da yoxdur və ya kod yanlışdır!"
+        }), 401
 
     real_name = (orb_data.get("username") or username).strip()
     orbita_won = float(orb_data.get("won_balance", orb_data.get("orbita_points", 0)) or 0)
@@ -320,7 +323,10 @@ def api_take_loan():
         conn.close()
         return jsonify({"ok": False, "message": "Ödənilməmiş aktiv kreditiniz var!"}), 400
 
-    call_orbita_sync(username, code_pin=user["code_pin"], action="add_won", amount=amount)
+    _, add_err = call_orbita_sync(username, code_pin=user["code_pin"], action="add_won", amount=amount)
+    if add_err:
+        conn.close()
+        return jsonify({"ok": False, "message": add_err}), 400
 
     spec = LOAN_TABLE[amount]
     new_bal = round(float(user["won_balance"] or 0) + amount, 2)
@@ -365,7 +371,10 @@ def api_pay_loan():
         conn.close()
         return jsonify({"ok": False, "message": "Kredit ödəmək üçün WON balansınız kifayət deyil!"}), 400
 
-    call_orbita_sync(username, code_pin=user["code_pin"], action="sub_won", amount=actual_pay)
+    _, sub_err = call_orbita_sync(username, code_pin=user["code_pin"], action="sub_won", amount=actual_pay)
+    if sub_err:
+        conn.close()
+        return jsonify({"ok": False, "message": sub_err}), 400
 
     new_bal = round(won_bal - actual_pay, 2)
     new_loan = round(loan_rem - actual_pay, 2)
@@ -405,7 +414,10 @@ def api_open_deposit():
         conn.close()
         return jsonify({"ok": False, "message": "Balansda kifayət qədər WON yoxdur!"}), 400
 
-    call_orbita_sync(username, code_pin=user["code_pin"], action="sub_won", amount=amt)
+    _, sub_err = call_orbita_sync(username, code_pin=user["code_pin"], action="sub_won", amount=amt)
+    if sub_err:
+        conn.close()
+        return jsonify({"ok": False, "message": sub_err}), 400
 
     weekly_gain = round(amt * 0.05, 2)
     new_bal = round(float(user["won_balance"]) - amt, 2)

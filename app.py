@@ -26,7 +26,7 @@ LOAN_TABLE = {
 
 BANK_TERMS = [
     "1. Bütün əməliyyatlar ORBİTA ekosisteminin virtual WON balansı üzərində aparılır; real pul və real kart məlumatı istifadə edilmir.",
-    "2. Giriş zamanı ORBİTA ilə eyni istifadəçi adı və kod (PIN) tələb olunur; ORBİTA-da açılmış hesablar bankla sinxron işləyir.",
+    "2. Giriş zamanı ORBİTA ilə eyni istifadəçi adı və kod (PIN) tələb olunur; yalnız ORBİTA-da açılmış hesablar bankda işləyir.",
     "3. Maksimum kredit məbləği 5,000 WON-dur. Faiz 10%-dən başlayır və məbləğ artdıqca 19%-ə qədər dəyişir.",
     "4. Əmanət (yatırım) 100 WON və üzəri məbləğlərdə açılır və hər həftə əlavə gəlir gətirir.",
     "5. Aktiv (ödənilməmiş) krediti olan istifadəçi nə hesabdan çıxa, nə də hesabını silə bilər — qırmızı xəbərdarlıq göstərilir.",
@@ -84,42 +84,30 @@ def add_history(username, category, description, amount):
     conn.close()
 
 
-def fetch_orbita_data(username, code_pin):
-    """
-    ORBİTA əsas tətbiqindən istifadəçi/bal məlumatını yoxlamağa çalışır.
-    Əgər ORBİTA-da uyğun endpoint yoxdursa və ya əlçatan deyilsə,
-    yerli bazadakı hesab/kodla uyğunlaşdırıb işləməyə davam edir.
-    """
-    endpoints = [
-        f"{ORBITA_URL}/api/bank/auth",
-        f"{ORBITA_URL}/api/user/verify",
-        f"{ORBITA_URL}/api/points/{username}",
-    ]
-    for url in endpoints:
-        try:
-            if url.endswith("/auth") or url.endswith("/verify"):
-                r = requests.post(url, json={"username": username, "code_pin": code_pin}, timeout=4)
-            else:
-                r = requests.get(url, timeout=4)
-            if r.status_code == 200:
-                payload = r.json()
-                if isinstance(payload, dict):
-                    if payload.get("ok") is False:
-                        return None, payload.get("message") or "ORBİTA-da hesab tapılmadı."
-                    pts = payload.get("points", payload.get("orbita_points", payload.get("balance")))
-                    if pts is not None:
-                        return float(pts), None
-        except Exception:
-            continue
-    return None, None
+def call_orbita_sync(username, code_pin="", action="check", amount=0.0):
+    """ORBİTA əsas tətbiqindəki /api/bank/sync ilə hesab, kod və WON balansını yoxlayır/yeniləyir."""
+    try:
+        r = requests.post(
+            f"{ORBITA_URL}/api/bank/sync",
+            json={
+                "username": username,
+                "code_pin": code_pin,
+                "action": action,
+                "amount": round(float(amount), 2),
+            },
+            timeout=6,
+        )
+        data = r.json() if r.content else {}
+    except Exception:
+        return None, "ORBİTA ilə əlaqə qurulmadı! Yenidən yoxlayın."
+
+    if r.status_code != 200 or not data.get("ok"):
+        return None, data.get("message") or "Bu hesab ORBİTA-da yoxdur və ya kod səhvdir!"
+
+    return data, None
 
 
 def sync_orbita_points_to_loan(user_row, new_pts):
-    """
-    ORBİTA-dan gələn bal artımını hesablayır:
-    - Aktiv kredit varsa, qazanılan bal birbaşa kredit borcundan çıxılır.
-    - Kredit yoxdursa, WON balansına əlavə olunur.
-    """
     old_pts = float(user_row["orbita_points"] or 0)
     won_bal = float(user_row["won_balance"] or 0)
     loan_rem = float(user_row["loan_remaining"] or 0)
@@ -151,15 +139,9 @@ def sync_orbita_points_to_loan(user_row, new_pts):
                     rem_after
                 )
         else:
-            won_bal = round(won_bal + earned, 2)
-            add_history(
-                user_row["username"],
-                "ORBİTA SİNXRON",
-                f"ORBİTA hesabından +{earned} WON əlavə edildi",
-                earned
-            )
+            won_bal = new_pts
 
-    return won_bal, max(new_pts, old_pts), loan_rem, loan_weekly, loan_weeks
+    return round(won_bal, 2), max(new_pts, old_pts), loan_rem, loan_weekly, loan_weeks
 
 
 def get_user_payload(username):
@@ -198,30 +180,30 @@ def api_login():
     data = request.get_json(force=True) or {}
     username = (data.get("username") or "").strip()
     code_pin = (data.get("code_pin") or "").strip()
-    synced_points = data.get("orbita_points")
 
     if not username or not code_pin:
         return jsonify({"ok": False, "message": "Zəhmət olmasa həm adı, həm də kodu daxil edin!"}), 400
 
-    remote_pts, remote_err = fetch_orbita_data(username, code_pin)
-    if remote_err:
-        return jsonify({"ok": False, "message": remote_err}), 401
+    # ORBİTA-da hesab və kodun mövcudluğunu mütləq yoxla
+    orb_data, orb_err = call_orbita_sync(username, code_pin=code_pin, action="check")
+    if orb_err:
+        return jsonify({"ok": False, "message": orb_err}), 401
+
+    real_name = (orb_data.get("username") or username).strip()
+    orbita_won = float(orb_data.get("won_balance", orb_data.get("orbita_points", 0)) or 0)
 
     conn = get_db()
     cur = conn.cursor()
-    existing = cur.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+    existing = cur.execute("SELECT * FROM users WHERE LOWER(username) = LOWER(?)", (real_name,)).fetchone()
 
     if existing:
         if existing["is_deleted"]:
-            # Əvvəl silinmiş hesab yenidən açılarsa və borcu varsa, ORBİTA ballarından çıxılır
             loan_rem = float(existing["loan_remaining"] or 0)
-            pts_val = float(remote_pts) if remote_pts is not None else (
-                float(synced_points) if isinstance(synced_points, (int, float)) else float(existing["orbita_points"] or 0)
-            )
-            if loan_rem > 0 and pts_val > 0:
-                deduct = min(loan_rem, pts_val)
+            if loan_rem > 0 and orbita_won > 0:
+                deduct = min(loan_rem, orbita_won)
                 loan_rem = round(loan_rem - deduct, 2)
-                add_history(username, "KREDİT BORCUNDAN ÇIXILDI", f"Silinmiş hesab/tətbiq üzrə ORBİTA balından {deduct} çıxıldı", -deduct)
+                call_orbita_sync(real_name, code_pin=code_pin, action="sub_won", amount=deduct)
+                add_history(real_name, "KREDİT BORCUNDAN ÇIXILDI", f"Silinmiş hesab üzrə ORBİTA-dan {deduct} WON çıxıldı", -deduct)
             if loan_rem > 0:
                 conn.close()
                 return jsonify({
@@ -231,45 +213,39 @@ def api_login():
 
             cur.execute("""
                 UPDATE users
-                SET code_pin = ?, is_deleted = 0, orbita_points = ?, loan_remaining = 0, loan_weekly = 0, loan_weeks_left = 0
+                SET username = ?, code_pin = ?, is_deleted = 0, won_balance = ?, orbita_points = ?,
+                    loan_remaining = 0, loan_weekly = 0, loan_weeks_left = 0
                 WHERE id = ?
-            """, (code_pin, pts_val, existing["id"]))
+            """, (real_name, code_pin, orbita_won, orbita_won, existing["id"]))
             conn.commit()
             conn.close()
-            add_history(username, "HESAB BƏRPASI", "BANK Orbita hesabı yenidən aktivləşdirildi", 0)
-            session["username"] = username
-            return jsonify({"ok": True, "data": get_user_payload(username)})
+            add_history(real_name, "HESAB BƏRPASI", "BANK Orbita hesabı yenidən aktivləşdirildi", 0)
+            session["username"] = real_name
+            return jsonify({"ok": True, "data": get_user_payload(real_name)})
 
-        if existing["code_pin"] != code_pin:
-            conn.close()
-            return jsonify({"ok": False, "message": "Kod (PIN) yanlışdır!"}), 401
-
-        pts_val = float(remote_pts) if remote_pts is not None else (
-            float(synced_points) if isinstance(synced_points, (int, float)) else float(existing["orbita_points"] or 0)
-        )
-        won_bal, new_pts, loan_rem, loan_weekly, loan_weeks = sync_orbita_points_to_loan(existing, pts_val)
+        won_bal, new_pts, loan_rem, loan_weekly, loan_weeks = sync_orbita_points_to_loan(existing, orbita_won)
+        if loan_rem == 0 and float(existing["loan_remaining"] or 0) == 0:
+            won_bal = orbita_won
 
         cur.execute("""
             UPDATE users
-            SET won_balance = ?, orbita_points = ?, loan_remaining = ?, loan_weekly = ?, loan_weeks_left = ?
+            SET username = ?, code_pin = ?, won_balance = ?, orbita_points = ?,
+                loan_remaining = ?, loan_weekly = ?, loan_weeks_left = ?
             WHERE id = ?
-        """, (won_bal, new_pts, loan_rem, loan_weekly, loan_weeks, existing["id"]))
+        """, (real_name, code_pin, won_bal, new_pts, loan_rem, loan_weekly, loan_weeks, existing["id"]))
         conn.commit()
         conn.close()
     else:
-        pts_val = float(remote_pts) if remote_pts is not None else (
-            float(synced_points) if isinstance(synced_points, (int, float)) else 0.0
-        )
         cur.execute("""
             INSERT INTO users (username, code_pin, won_balance, orbita_points, created_at)
             VALUES (?, ?, ?, ?, ?)
-        """, (username, code_pin, pts_val, pts_val, datetime.now().isoformat()))
+        """, (real_name, code_pin, orbita_won, orbita_won, datetime.now().isoformat()))
         conn.commit()
         conn.close()
-        add_history(username, "QEYDİYYAT", f"BANK Orbita hesabı açıldı (ORBİTA balı: {pts_val})", pts_val)
+        add_history(real_name, "QEYDİYYAT", f"ORBİTA hesabı ilə BANK Orbita açıldı (WON: {orbita_won})", orbita_won)
 
-    session["username"] = username
-    return jsonify({"ok": True, "data": get_user_payload(username)})
+    session["username"] = real_name
+    return jsonify({"ok": True, "data": get_user_payload(real_name)})
 
 
 @app.route("/api/transfer", methods=["POST"])
@@ -284,13 +260,13 @@ def api_transfer():
 
     if not to_user or amount <= 0:
         return jsonify({"ok": False, "message": "Alan adı və düzgün məbləğ daxil edin!"}), 400
-    if to_user == username:
+    if to_user.lower() == username.lower():
         return jsonify({"ok": False, "message": "Özünüzə WON göndərə bilməzsiniz!"}), 400
 
     conn = get_db()
     cur = conn.cursor()
     sender = cur.execute("SELECT * FROM users WHERE username = ? AND is_deleted = 0", (username,)).fetchone()
-    receiver = cur.execute("SELECT * FROM users WHERE username = ? AND is_deleted = 0", (to_user,)).fetchone()
+    receiver = cur.execute("SELECT * FROM users WHERE LOWER(username) = LOWER(?) AND is_deleted = 0", (to_user,)).fetchone()
 
     if not sender:
         conn.close()
@@ -302,18 +278,25 @@ def api_transfer():
         conn.close()
         return jsonify({"ok": False, "message": "Balansda kifayət qədər WON yoxdur!"}), 400
 
+    _, sub_err = call_orbita_sync(username, code_pin=sender["code_pin"], action="sub_won", amount=amount)
+    if sub_err:
+        conn.close()
+        return jsonify({"ok": False, "message": sub_err}), 400
+
+    call_orbita_sync(receiver["username"], code_pin=receiver["code_pin"], action="add_won", amount=amount)
+
     new_sender_bal = round(float(sender["won_balance"]) - amount, 2)
     new_recv_bal = round(float(receiver["won_balance"] or 0) + amount, 2)
 
-    cur.execute("UPDATE users SET won_balance = ? WHERE id = ?", (new_sender_bal, sender["id"]))
-    cur.execute("UPDATE users SET won_balance = ? WHERE id = ?", (new_recv_bal, receiver["id"]))
+    cur.execute("UPDATE users SET won_balance = ?, orbita_points = ? WHERE id = ?", (new_sender_bal, new_sender_bal, sender["id"]))
+    cur.execute("UPDATE users SET won_balance = ?, orbita_points = ? WHERE id = ?", (new_recv_bal, new_recv_bal, receiver["id"]))
     conn.commit()
     conn.close()
 
-    add_history(username, "KÖÇÜRMƏ (ÇIXIŞ)", f"{to_user} hesabına WON göndərildi", -amount)
-    add_history(to_user, "KÖÇÜRMƏ (MƏDAXİL)", f"{username} hesabından WON qəbul edildi", amount)
+    add_history(username, "KÖÇÜRMƏ (ÇIXIŞ)", f"{receiver['username']} hesabına WON göndərildi", -amount)
+    add_history(receiver["username"], "KÖÇÜRMƏ (MƏDAXİL)", f"{username} hesabından WON qəbul edildi", amount)
 
-    return jsonify({"ok": True, "message": f"{amount} WON {to_user} hesabına göndərildi!", "data": get_user_payload(username)})
+    return jsonify({"ok": True, "message": f"{amount} WON {receiver['username']} hesabına göndərildi!", "data": get_user_payload(username)})
 
 
 @app.route("/api/loan/take", methods=["POST"])
@@ -337,13 +320,15 @@ def api_take_loan():
         conn.close()
         return jsonify({"ok": False, "message": "Ödənilməmiş aktiv kreditiniz var!"}), 400
 
+    call_orbita_sync(username, code_pin=user["code_pin"], action="add_won", amount=amount)
+
     spec = LOAN_TABLE[amount]
     new_bal = round(float(user["won_balance"] or 0) + amount, 2)
     cur.execute("""
         UPDATE users
-        SET won_balance = ?, loan_remaining = ?, loan_weekly = ?, loan_weeks_left = 4
+        SET won_balance = ?, orbita_points = ?, loan_remaining = ?, loan_weekly = ?, loan_weeks_left = 4
         WHERE id = ?
-    """, (new_bal, spec["total"], spec["weekly"], user["id"]))
+    """, (new_bal, new_bal, spec["total"], spec["weekly"], user["id"]))
     conn.commit()
     conn.close()
 
@@ -380,6 +365,8 @@ def api_pay_loan():
         conn.close()
         return jsonify({"ok": False, "message": "Kredit ödəmək üçün WON balansınız kifayət deyil!"}), 400
 
+    call_orbita_sync(username, code_pin=user["code_pin"], action="sub_won", amount=actual_pay)
+
     new_bal = round(won_bal - actual_pay, 2)
     new_loan = round(loan_rem - actual_pay, 2)
     new_weeks = 0 if new_loan <= 0 else max(1, int(user["loan_weeks_left"] or 1))
@@ -387,9 +374,9 @@ def api_pay_loan():
 
     cur.execute("""
         UPDATE users
-        SET won_balance = ?, loan_remaining = ?, loan_weekly = ?, loan_weeks_left = ?
+        SET won_balance = ?, orbita_points = ?, loan_remaining = ?, loan_weekly = ?, loan_weeks_left = ?
         WHERE id = ?
-    """, (new_bal, new_loan, new_weekly, new_weeks, user["id"]))
+    """, (new_bal, new_bal, new_loan, new_weekly, new_weeks, user["id"]))
     conn.commit()
     conn.close()
 
@@ -418,7 +405,8 @@ def api_open_deposit():
         conn.close()
         return jsonify({"ok": False, "message": "Balansda kifayət qədər WON yoxdur!"}), 400
 
-    # Həftəlik 5% əmanət gəliri
+    call_orbita_sync(username, code_pin=user["code_pin"], action="sub_won", amount=amt)
+
     weekly_gain = round(amt * 0.05, 2)
     new_bal = round(float(user["won_balance"]) - amt, 2)
     new_dep = round(float(user["deposit_amount"] or 0) + amt, 2)
@@ -426,9 +414,9 @@ def api_open_deposit():
 
     cur.execute("""
         UPDATE users
-        SET won_balance = ?, deposit_amount = ?, deposit_weekly_gain = ?
+        SET won_balance = ?, orbita_points = ?, deposit_amount = ?, deposit_weekly_gain = ?
         WHERE id = ?
-    """, (new_bal, new_dep, new_gain, user["id"]))
+    """, (new_bal, new_bal, new_dep, new_gain, user["id"]))
     conn.commit()
     conn.close()
 
@@ -478,7 +466,6 @@ def api_delete_account():
 
     loan_rem = float(user["loan_remaining"] or 0)
     if loan_rem > 0:
-        # Əgər ORBİTA-dan qazanılan bal varsa, əvvəlcə kredit borcundan çıx
         pts_to_check = max(orbita_earned_pts, float(user["orbita_points"] or 0))
         if pts_to_check > 0:
             deduct = min(loan_rem, pts_to_check)

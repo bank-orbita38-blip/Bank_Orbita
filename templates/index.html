@@ -786,6 +786,18 @@
     return `7388 ${block2} ${block3} ${block4}`;
   }
 
+  function maskCardFirstLast4(cardOrName) {
+    const raw = String(cardOrName || "").trim();
+    let digits = raw.replace(/\D/g, "");
+    if (digits.length < 8 && raw) {
+      digits = formatOrbitaCardNumber(raw).replace(/\D/g, "");
+    }
+    if (digits.length >= 8) {
+      return `${digits.slice(0, 4)} •••• •••• ${digits.slice(-4)}`;
+    }
+    return "7388 •••• •••• 0000";
+  }
+
   function syncCardLockUI(uname) {
     const key = "orbita_card_locked_" + (uname || "guest");
     isCardLocked = localStorage.getItem(key) === "1";
@@ -880,7 +892,7 @@
     document.getElementById("depEndDate").textContent = u.deposit_end_at ? u.deposit_end_at.slice(0, 10) : "-";
 
     updateNitLabels();
-    runAutomaticDueChecks(u);
+    runAutomaticDueChecks(payload);
 
     const hList = document.getElementById("historyList");
     if (!payload.history || payload.history.length === 0) {
@@ -1190,7 +1202,7 @@
     }
   }
 
-  // --- YENİ ƏLAVƏ: Avtomatik bildirişlər (kreditə 1 gün qalmış və əmanət müddəti bitəndə) ---
+  // --- YENİ ƏLAVƏ: Avtomatik bildirişlər (kreditə 1 gün qalmış, əmanət müddəti bitəndə və karta WON daxil olanda) ---
   function ensureAutoNotificationPermission() {
     if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission().catch(() => {});
@@ -1211,7 +1223,7 @@
       const sent = JSON.parse(localStorage.getItem("orbita_sent_auto_notifs") || "[]");
       if (!sent.includes(tagKey)) {
         sent.push(tagKey);
-        localStorage.setItem("orbita_sent_auto_notifs", JSON.stringify(sent.slice(-30)));
+        localStorage.setItem("orbita_sent_auto_notifs", JSON.stringify(sent.slice(-50)));
       }
     } catch (e) {}
   }
@@ -1239,8 +1251,64 @@
     }
   }
 
-  function runAutomaticDueChecks(u) {
-    if (!u) return;
+  function checkIncomingWonNotifications(payload) {
+    if (!payload) return;
+    const u = payload.user || payload;
+    const myName = String(u.username || localStorage.getItem("bank_orbita_user") || "").trim();
+
+    const incomingList = Array.isArray(payload.incoming_transfers)
+      ? payload.incoming_transfers
+      : Array.isArray(u.incoming_transfers)
+        ? u.incoming_transfers
+        : [];
+
+    incomingList.forEach((tx, idx) => {
+      if (!tx) return;
+      const amt = Number(tx.amount ?? tx.won ?? 0);
+      if (amt <= 0) return;
+      const senderName = tx.from_username || tx.sender_name || tx.sender || "Naməlum istifadəçi";
+      const senderCardRaw = tx.from_card || tx.sender_card || senderName;
+      const maskedCard = maskCardFirstLast4(senderCardRaw);
+      const tagKey = "auto_won_in_" + (tx.id || `${senderName}_${amt}_${tx.created_at || idx}`);
+      sendAutomaticOrbitaNotification(
+        "BANK Orbita — Kartınıza WON Daxil Oldu",
+        `Göndərən: ${senderName} | Kart: ${maskedCard} | Məbləğ: +${amt.toFixed(2)} WON`,
+        tagKey
+      );
+    });
+
+    const history = Array.isArray(payload.history) ? payload.history : [];
+    history.forEach((h, idx) => {
+      if (!h) return;
+      const amt = Number(h.amount ?? 0);
+      const desc = String(h.description || "");
+      const cat = String(h.category || "");
+      const isIncoming = amt > 0 && (
+        /daxil|köçürmə|göndər|transfer|won/i.test(cat + " " + desc)
+      ) && !/bonus|əmanət|kredit|nit/i.test(cat);
+
+      if (!isIncoming) return;
+      if (myName && new RegExp(`^${myName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(desc)) {
+        return;
+      }
+
+      const nameMatch = desc.match(/(?:kimdən|göndərən|from)[:\s-]+([a-zA-Z0-9_.-]+)/i);
+      const cardMatch = desc.match(/(?:\d{4}[\s•*-]*){3,4}\d{4}/);
+      const senderName = (nameMatch && nameMatch[1]) || desc.split("—")[0]?.trim() || "İstifadəçi";
+      const maskedCard = maskCardFirstLast4((cardMatch && cardMatch[0]) || senderName);
+      const tagKey = "auto_won_hist_" + (h.id || `${senderName}_${amt}_${h.created_at || idx}`);
+
+      sendAutomaticOrbitaNotification(
+        "BANK Orbita — Kartınıza WON Daxil Oldu",
+        `Göndərən: ${senderName} | Kart: ${maskedCard} | Məbləğ: +${amt.toFixed(2)} WON`,
+        tagKey
+      );
+    });
+  }
+
+  function runAutomaticDueChecks(payloadOrUser) {
+    if (!payloadOrUser) return;
+    const u = payloadOrUser.user || payloadOrUser;
 
     const loanRem = Number(u.loan_remaining ?? 0);
     const loanDueAt = u.loan_due_at || u.loan_next_payment_at;
@@ -1264,12 +1332,14 @@
         "auto_dep_done_" + String(depEndAt).slice(0, 10)
       );
     }
+
+    checkIncomingWonNotifications(payloadOrUser);
   }
 
   ensureAutoNotificationPermission();
   setInterval(() => {
     if (stateData) {
-      runAutomaticDueChecks(stateData.user || stateData);
+      runAutomaticDueChecks(stateData);
     }
   }, 60000);
 
@@ -1278,4 +1348,4 @@
   }
 </script>
 </body>
-</html>
+  </html>

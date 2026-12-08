@@ -154,6 +154,10 @@
       border: 1px solid rgba(255, 255, 255, 0.22);
       box-shadow: 0 14px 30px rgba(15, 23, 42, 0.6);
     }
+    .balance-box.locked {
+      filter: grayscale(0.55);
+      border-color: rgba(230, 57, 70, 0.7);
+    }
     .balance-box::before {
       content: "";
       position: absolute;
@@ -211,15 +215,36 @@
       border: 1px solid rgba(120, 53, 15, 0.45);
       border-radius: 4px;
     }
+    .orbita-card-number-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 8px 0 6px;
+      position: relative;
+      z-index: 1;
+    }
     .orbita-card-number {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 16px;
       font-weight: 700;
       letter-spacing: 2px;
       color: rgba(255, 255, 255, 0.96);
-      margin: 8px 0 6px;
-      position: relative;
-      z-index: 1;
+    }
+    .card-mini-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .card-mini-btn {
+      background: rgba(11, 19, 43, 0.45);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
     }
     .orbita-card-footer {
       display: flex;
@@ -422,13 +447,19 @@
 
   <div class="container" id="mainScreen" style="display:none;">
     <div class="section active" id="sec-home">
-      <div class="balance-box">
+      <div class="balance-box" id="orbitaCardBox">
         <div class="orbita-bank-card-top">
           <span class="orbita-bank-logo">ORBİTA BANK</span>
           <div class="orbita-card-chip" title="ORBİTA Kart Çipi"></div>
         </div>
         <div class="muted" style="color:#e2e8f0; position:relative; z-index:1;">İstifadəçi: <strong id="uName">-</strong></div>
-        <div class="orbita-card-number" id="uCardNum">7388 4921 6053 2026</div>
+        <div class="orbita-card-number-row">
+          <span class="orbita-card-number" id="uCardNum">7388 4921 6053 2026</span>
+          <div class="card-mini-actions">
+            <button class="card-mini-btn" type="button" onclick="copyOrbitaCardNumber()" title="Kart nömrəsini kopyala">📋 Kopyala</button>
+            <button class="card-mini-btn" id="lockCardBtn" type="button" onclick="toggleCardLock()" title="Kartı kilidlə/aç">🔒 Kilidlə</button>
+          </div>
+        </div>
         <div class="balance-amount"><span id="uBalance">0.00</span> WON</div>
         <div class="orbita-card-footer">
           <div style="font-size:13px;">ORBİTA Balı: <strong id="uOrbitaPts">0.00</strong> WON</div>
@@ -464,8 +495,8 @@
       <!-- YENİ ƏLAVƏ: İstifadəçiyə WON Köçürmə -->
       <div class="card">
         <h3 style="margin-top:0; font-size:16px;">💸 Dostuna WON Göndər</h3>
-        <label for="transferTo">Qəbul edən istifadəçi (ORBİTA adı)</label>
-        <input id="transferTo" type="text" placeholder="Məsələn: aysel_orbita" />
+        <label for="transferTo">Qəbul edən (ORBİTA adı və ya 16 rəqəmli kart nömrəsi)</label>
+        <input id="transferTo" type="text" placeholder="Məsələn: aysel_orbita və ya 7388..." />
         <label for="transferAmt">Məbləğ (WON)</label>
         <input id="transferAmt" type="number" min="1" placeholder="Məsələn: 100" />
         <button class="btn" type="button" onclick="sendWonTransfer()">Köçürmə Et</button>
@@ -602,6 +633,7 @@
   let activeStakeWon = 0;
   let currentWonValue = 0;
   let deferredInstallPrompt = null;
+  let isCardLocked = false;
 
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
@@ -740,6 +772,45 @@
     return `7388 ${block2} ${block3} ${block4}`;
   }
 
+  function syncCardLockUI(uname) {
+    const key = "orbita_card_locked_" + (uname || "guest");
+    isCardLocked = localStorage.getItem(key) === "1";
+    const box = document.getElementById("orbitaCardBox");
+    const btn = document.getElementById("lockCardBtn");
+    const badge = document.getElementById("uCardBadge");
+    if (box) box.classList.toggle("locked", isCardLocked);
+    if (btn) btn.textContent = isCardLocked ? "🔓 Aç" : "🔒 Kilidlə";
+    if (badge && isCardLocked) {
+      badge.textContent = "🔒 KİLİDLİ";
+    }
+  }
+
+  function copyOrbitaCardNumber() {
+    const el = document.getElementById("uCardNum");
+    const num = el ? el.textContent.trim() : "";
+    if (!num) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(num).then(() => {
+        showToast("📋 Kart nömrəsi kopyalandı!");
+      }).catch(() => {
+        showToast("Kart nömrəsi: " + num);
+      });
+    } else {
+      showToast("Kart nömrəsi: " + num);
+    }
+  }
+
+  function toggleCardLock() {
+    clearRedAlert();
+    const uname = document.getElementById("uName")?.textContent || localStorage.getItem("bank_orbita_user") || "guest";
+    const key = "orbita_card_locked_" + uname;
+    isCardLocked = !isCardLocked;
+    localStorage.setItem(key, isCardLocked ? "1" : "0");
+    if (stateData) renderApp(stateData);
+    else syncCardLockUI(uname);
+    showToast(isCardLocked ? "🔒 Kart müvəqqəti kilidləndi!" : "🔓 Kart yenidən aktiv edildi!");
+  }
+
   function renderApp(payload) {
     stateData = payload;
     const u = payload.user || payload;
@@ -783,6 +854,8 @@
         if (balBoxEl) balBoxEl.style.background = "linear-gradient(135deg, #1d3557, #3a86ff)";
       }
     }
+
+    syncCardLockUI(uname);
 
     document.getElementById("loanDetailRem").textContent = loanRem.toFixed(2) + " WON";
     document.getElementById("loanDetailWeekly").textContent = loanWeekly.toFixed(2) + " WON";
@@ -943,6 +1016,10 @@
 
   function putNitWon() {
     clearRedAlert();
+    if (isCardLocked) {
+      showRedAlert("Kartınız kilidlidir! Əməliyyat üçün əvvəlcə kartı açın.");
+      return;
+    }
     const amt = Number(parseFloat(document.getElementById("nitAmount").value).toFixed(2));
     if (!amt || amt <= 0) {
       showRedAlert("Düzgün WON məbləği daxil edin!");
@@ -1045,19 +1122,29 @@
 
   async function sendWonTransfer() {
     clearRedAlert();
-    const toUser = document.getElementById("transferTo").value.trim();
-    const amount = parseFloat(document.getElementById("transferAmt").value);
-
-    if (!toUser || !amount || amount <= 0) {
-      showRedAlert("İstifadəçi adını və düzgün WON məbləğini daxil edin!");
+    if (isCardLocked) {
+      showRedAlert("Kartınız kilidlidir! Köçürmə üçün əvvəlcə kartı açın.");
       return;
     }
+    const rawTarget = document.getElementById("transferTo").value.trim();
+    const amount = parseFloat(document.getElementById("transferAmt").value);
+
+    if (!rawTarget || !amount || amount <= 0) {
+      showRedAlert("İstifadəçi adını və ya kart nömrəsini və düzgün WON məbləğini daxil edin!");
+      return;
+    }
+
+    const cleanDigits = rawTarget.replace(/\s+/g, "");
+    const isCardTarget = /^7388\d{12}$/.test(cleanDigits);
+    const payloadBody = isCardTarget
+      ? { to_card: cleanDigits.replace(/(\d{4})(?=\d)/g, "$1 ").trim(), amount }
+      : { to_username: rawTarget, amount };
 
     try {
       const res = await fetch("/api/transfer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to_username: toUser, amount })
+        body: JSON.stringify(payloadBody)
       });
       const out = await res.json();
       if (!out.ok) {
@@ -1067,7 +1154,7 @@
       if (out.data) renderApp(out.data);
       document.getElementById("transferTo").value = "";
       document.getElementById("transferAmt").value = "";
-      showToast(out.message || `${toUser} adlı istifadəçiyə ${amount} WON göndərildi!`);
+      showToast(out.message || `${rawTarget} ünvanına ${amount} WON göndərildi!`);
     } catch (e) {
       showRedAlert("Köçürmə zamanı xəta baş verdi!");
     }
@@ -1161,4 +1248,4 @@
   }
 </script>
 </body>
-  </html>
+            </html>

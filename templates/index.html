@@ -512,7 +512,7 @@
         <label for="transferCard">KARIN NÖMRƏSİ</label>
         <input id="transferCard" type="text" maxlength="19" placeholder="KARIN NÖMRƏSİ" />
         <label for="transferAmt">MƏBLƏĞ</label>
-        <input id="transferAmt" type="number" min="1" placeholder="MƏBLƏĞ" />
+        <input id="transferAmt" type="number" min="1" step="0.01" placeholder="MƏBLƏĞ" />
         <button class="btn" type="button" onclick="sendWonTransfer()">WON GÖNDƏR</button>
       </div>
     </div>
@@ -1142,16 +1142,22 @@
     }
     const recipientName = document.getElementById("transferName").value.trim();
     const rawCard = document.getElementById("transferCard").value.trim();
-    const cleanDigits = rawCard.replace(/\s+/g, "");
-    const amount = parseFloat(document.getElementById("transferAmt").value);
+    const cleanDigits = rawCard.replace(/\D/g, "");
+    const rawAmt = document.getElementById("transferAmt").value.trim().replace(",", ".");
+    const amount = Number(parseFloat(rawAmt).toFixed(2));
 
-    if (!amount || amount <= 0 || (!recipientName && !cleanDigits)) {
-      showRedAlert("Alan şəxsin adını və ya 16 rəqəmli kart kodunu və düzgün WON məbləğini daxil edin!");
+    if (!recipientName && !cleanDigits) {
+      showRedAlert("WON'U ALAN ŞƏXS və ya KARIN NÖMRƏSİ daxil edin!");
       return;
     }
 
-    if (cleanDigits && !/^\d{16}$/.test(cleanDigits)) {
-      showRedAlert("16 rəqəmli kart kodu tam 16 rəqəmdən ibarət olmalıdır!");
+    if (cleanDigits && cleanDigits.length !== 16) {
+      showRedAlert("KARIN NÖMRƏSİ tam 16 rəqəmdən ibarət olmalıdır!");
+      return;
+    }
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      showRedAlert("Düzgün MƏBLƏĞ daxil edin!");
       return;
     }
 
@@ -1272,4 +1278,4 @@
   }
 </script>
 </body>
-        </html>
+</html>

@@ -1195,6 +1195,13 @@
     showToast(out.message || `Əmanət açıldı! Bitmə tarixi: ${chosenEndDate}`);
   }
 
+  function getNitBarColor() {
+    if (activeStakeWon <= 0) return "#3a86ff";
+    if (currentWonValue > activeStakeWon) return "#22c55e";
+    if (currentWonValue < activeStakeWon) return "#ef4444";
+    return "#3a86ff";
+  }
+
   function updateNitLabels() {
     const priceEl = document.getElementById("nitPrice");
     const earnedEl = document.getElementById("nitWonEarned");
@@ -1203,7 +1210,11 @@
     }
     if (earnedEl) {
       earnedEl.textContent = currentWonValue.toFixed(2) + " WON";
-      earnedEl.style.color = currentWonValue >= activeStakeWon ? "#4ade80" : "#ff6b6b";
+      earnedEl.style.color = currentWonValue > activeStakeWon
+        ? "#22c55e"
+        : currentWonValue < activeStakeWon
+          ? "#ef4444"
+          : "#4ade80";
     }
   }
 
@@ -1234,6 +1245,7 @@
     const maxV = Math.max(...nitHistory) + 0.2;
     const minV = Math.max(0, Math.min(...nitHistory) - 0.2);
     const stepX = canvas.width / Math.max(1, nitHistory.length - 1);
+    const barColor = getNitBarColor();
 
     ctx.beginPath();
     nitHistory.forEach((v, idx) => {
@@ -1242,8 +1254,8 @@
       if (idx === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
-    ctx.strokeStyle = "#3a86ff";
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = barColor;
+    ctx.lineWidth = 3.5;
     ctx.stroke();
   }
 
@@ -1277,6 +1289,7 @@
     nitMultiplier = 1.0;
     currentWonValue = activeStakeWon;
     updateNitLabels();
+    drawNitChart();
     showToast(`${amt.toFixed(2)} WON qoyuldu!`);
   }
 
@@ -1301,6 +1314,7 @@
     currentWonValue = 0;
     nitMultiplier = 1.0;
     updateNitLabels();
+    drawNitChart();
     showToast(`${payout.toFixed(2)} WON balansınıza əlavə olundu!`);
   }
 

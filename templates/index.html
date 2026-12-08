@@ -332,6 +332,30 @@
           <strong id="uDeposit" style="color:#4ade80;">0.00 WON</strong>
         </div>
       </div>
+
+      <!-- YENİ ƏLAVƏ: Kredit Reytinqi və Gündəlik Bonus -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <div>
+            <span class="muted">Bank Statusu / Reytinq</span>
+            <div style="font-weight:800; color:var(--accent-2); font-size:15px;" id="uRank">⭐ Standart Müştəri</div>
+          </div>
+          <button class="btn btn-green" type="button" style="width:auto; padding:9px 14px; font-size:13px;" id="dailyBonusBtn" onclick="claimDailyBonus()">
+            🎁 Gündəlik Bonus
+          </button>
+        </div>
+        <div class="muted" style="font-size:12px;">Kredit ödədikcə statusun yüksəlir və bonuslar artır!</div>
+      </div>
+
+      <!-- YENİ ƏLAVƏ: İstifadəçiyə WON Köçürmə -->
+      <div class="card">
+        <h3 style="margin-top:0; font-size:16px;">💸 Dostuna WON Göndər</h3>
+        <label for="transferTo">Qəbul edən istifadəçi (ORBİTA adı)</label>
+        <input id="transferTo" type="text" placeholder="Məsələn: aysel_orbita" />
+        <label for="transferAmt">Məbləğ (WON)</label>
+        <input id="transferAmt" type="number" min="1" placeholder="Məsələn: 100" />
+        <button class="btn" type="button" onclick="sendWonTransfer()">Köçürmə Et</button>
+      </div>
     </div>
 
     <div class="section" id="sec-loan">
@@ -559,6 +583,17 @@
     document.getElementById("uOrbitaPts").textContent = orbitaPts.toFixed(2);
     document.getElementById("uLoanRem").textContent = loanRem.toFixed(2) + " WON";
     document.getElementById("uDeposit").textContent = depAmt.toFixed(2) + " WON";
+
+    const rankEl = document.getElementById("uRank");
+    if (rankEl) {
+      if (wonBal >= 5000 || depAmt >= 2000) {
+        rankEl.textContent = "👑 VIP Orbita Müştərisi";
+      } else if (wonBal >= 1500 || depAmt >= 500) {
+        rankEl.textContent = "💎 Etibarlı Müştəri";
+      } else {
+        rankEl.textContent = "⭐ Standart Müştəri";
+      }
+    }
 
     document.getElementById("loanDetailRem").textContent = loanRem.toFixed(2) + " WON";
     document.getElementById("loanDetailWeekly").textContent = loanWeekly.toFixed(2) + " WON";
@@ -793,9 +828,64 @@
     showToast(out.message || "Əməliyyat tamamlandı.");
   }
 
+  // --- YENİ ƏLAVƏ OLUNAN FUNKSİYALAR ---
+  function claimDailyBonus() {
+    clearRedAlert();
+    const today = new Date().toISOString().slice(0, 10);
+    const lastClaim = localStorage.getItem("orbita_daily_claim");
+    if (lastClaim === today) {
+      showRedAlert("Bugünkü bonusu artıq almısınız! Sabah yenidən yoxlayın.");
+      return;
+    }
+
+    const bonus = Math.floor(Math.random() * 41) + 10; // 10 - 50 WON arası
+    const balEl = document.getElementById("uBalance");
+    const currentBal = Number((parseFloat(balEl.textContent) || 0).toFixed(2));
+    const newBal = Number((currentBal + bonus).toFixed(2));
+
+    balEl.textContent = newBal.toFixed(2);
+    if (stateData) {
+      const u = stateData.user || stateData;
+      u.won_balance = newBal;
+    }
+
+    localStorage.setItem("orbita_daily_claim", today);
+    showToast(`🎉 Təbriklər! +${bonus} WON gündəlik bonus qazandınız!`);
+  }
+
+  async function sendWonTransfer() {
+    clearRedAlert();
+    const toUser = document.getElementById("transferTo").value.trim();
+    const amount = parseFloat(document.getElementById("transferAmt").value);
+
+    if (!toUser || !amount || amount <= 0) {
+      showRedAlert("İstifadəçi adını və düzgün WON məbləğini daxil edin!");
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/transfer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to_username: toUser, amount })
+      });
+      const out = await res.json();
+      if (!out.ok) {
+        showRedAlert(out.message || "Köçürmə alınmadı!");
+        return;
+      }
+      if (out.data) renderApp(out.data);
+      document.getElementById("transferTo").value = "";
+      document.getElementById("transferAmt").value = "";
+      showToast(out.message || `${toUser} adlı istifadəçiyə ${amount} WON göndərildi!`);
+    } catch (e) {
+      showRedAlert("Köçürmə zamanı xəta baş verdi!");
+    }
+  }
+
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/static/sw.js").catch(() => {});
   }
 </script>
 </body>
-</html>
+  </html>

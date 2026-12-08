@@ -446,10 +446,10 @@
         ORBİTA əsas tətbiqi ilə əlaqəli işləyir. ORBİTA-dakı adınız və kodunuzla daxil olun.
       </p>
       <label for="loginName">İstifadəçi Adı (ORBİTA adı ilə eyni)</label>
-      <input id="loginName" type="text" placeholder="Məsələn: elvin_orbita" autocomplete="username" />
+      <input id="loginName" type="text" placeholder="elvin_orbita" autocomplete="username" />
 
       <label for="loginCode">Kod (PIN / Şifrə)</label>
-      <input id="loginCode" type="password" placeholder="4-6 rəqəmli kod" autocomplete="current-password" />
+      <input id="loginCode" type="password" placeholder="1234" autocomplete="current-password" />
 
       <button class="btn" id="loginBtn" onclick="loginUser()">Daxil ol və Bağla</button>
     </div>
@@ -507,12 +507,12 @@
       <!-- YENİ ƏLAVƏ: WON GÖNDƏR -->
       <div class="card">
         <h3 style="margin-top:0; font-size:16px;">WON GÖNDƏR</h3>
-        <label for="transferName">WON alan şəxsin adı</label>
-        <input id="transferName" type="text" placeholder="Məsələn: aysel_orbita" />
-        <label for="transferCard">16 rəqəmli kodu</label>
-        <input id="transferCard" type="text" maxlength="19" placeholder="Məsələn: 7388 4921 6053 2026" />
-        <label for="transferAmt">Göndəriləcək məbləğ (WON)</label>
-        <input id="transferAmt" type="number" min="1" placeholder="Məsələn: 100" />
+        <label for="transferName">WON"U ALAN ŞƏXS</label>
+        <input id="transferName" type="text" placeholder="WON&quot;U ALAN ŞƏXS" />
+        <label for="transferCard">KARIN NÖMRƏSİ</label>
+        <input id="transferCard" type="text" maxlength="19" placeholder="KARIN NÖMRƏSİ" />
+        <label for="transferAmt">MƏBLƏĞ</label>
+        <input id="transferAmt" type="number" min="1" placeholder="MƏBLƏĞ" />
         <button class="btn" type="button" onclick="sendWonTransfer()">WON GÖNDƏR</button>
       </div>
     </div>
@@ -553,7 +553,7 @@
           Hər 100 WON üçün həftə sonu +1 WON (1%) gəlir. Müddət (4 həftə) bitəndən sonra üzərinə faiz gəlmir.
         </p>
         <label for="depositInput">Yatırılacaq WON (Min: 100, Max: 5000)</label>
-        <input id="depositInput" type="number" min="100" max="5000" step="100" placeholder="Məsələn: 1000" oninput="previewDeposit()" />
+        <input id="depositInput" type="number" min="100" max="5000" step="100" placeholder="1000" oninput="previewDeposit()" />
         <p class="muted" id="depositPreviewText">Həftəlik gəlir: 0 WON | Müddət bitəndən sonra əlavə faiz yazılmır.</p>
         <button class="btn btn-green" type="button" onclick="createDeposit()">Əmanətə Yatır</button>
       </div>
@@ -581,7 +581,7 @@
         <canvas id="nitCanvas"></canvas>
 
         <label for="nitAmount">Məbləğ (WON)</label>
-        <input id="nitAmount" type="number" step="0.1" placeholder="Məsələn: 50" />
+        <input id="nitAmount" type="number" step="0.1" placeholder="50" />
 
         <button class="btn btn-green" type="button" onclick="putNitWon()">Qoy</button>
         <button class="btn btn-orange" type="button" style="margin-top:10px;" onclick="withdrawNitWon()">VONU ÇIXART</button>
@@ -1272,4 +1272,4 @@
   }
 </script>
 </body>
-  </html>
+        </html>

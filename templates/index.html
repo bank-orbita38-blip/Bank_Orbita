@@ -295,6 +295,10 @@
       font-size: 15px;
       margin-bottom: 12px;
     }
+    input[type="date"] {
+      color-scheme: dark;
+      cursor: pointer;
+    }
     .btn {
       width: 100%;
       padding: 13px;
@@ -551,11 +555,17 @@
       <div class="card">
         <h3 style="margin-top:0;">WON Əmanəti (100 WON və Üzəri)</h3>
         <p class="muted">
-          Hər 100 WON üçün həftə sonu +1 WON (1%) gəlir. Müddət (4 həftə) bitəndən sonra üzərinə faiz gəlmir.
+          Hər 100 WON üçün həftə sonu +1 WON (1%) gəlir. Əmanət müddəti 3 aydan çox olmalıdır; bitmə tarixindən sonra əlavə faiz gəlmir.
         </p>
         <label for="depositInput">Yatırılacaq WON (Min: 100, Max: 5000)</label>
-        <input id="depositInput" type="number" min="100" max="5000" step="100" placeholder="1000" oninput="previewDeposit()" />
-        <p class="muted" id="depositPreviewText">Həftəlik gəlir: 0 WON | Müddət bitəndən sonra əlavə faiz yazılmır.</p>
+        <input id="depositInput" type="number" min="100" max="5000" step="100" placeholder="1000" oninput="onDepositAmountChange()" />
+
+        <div id="depositDateBlock" style="display:none;">
+          <label for="depositEndDateInput">WON-u götürəcəyiniz tarix (3 aydan çox)</label>
+          <input id="depositEndDateInput" type="date" onclick="openDepositCalendar(this)" onchange="previewDeposit()" />
+        </div>
+
+        <p class="muted" id="depositPreviewText">Həftəlik gəlir: 0 WON | Müddət bitəndən sonra əlavə faiz gəlmir.</p>
         <button class="btn btn-green" type="button" onclick="createDeposit()">Əmanətə Yatır</button>
       </div>
 
@@ -563,7 +573,7 @@
         <h3 style="margin-top:0;">Cari Əmanət Statusu</h3>
         <p>Yatırılan Məbləğ: <strong id="depActiveAmt">0.00 WON</strong></p>
         <p>Həftəlik Gəlir: <strong id="depActiveGain">0.00 WON</strong></p>
-        <p class="muted">Bitmə tarixi: <span id="depEndDate">-</span></p>
+        <p class="muted">Bitmə tarixi: <strong id="depEndDate" style="color:#f8f9fa;">-</strong></p>
       </div>
     </div>
 
@@ -653,6 +663,64 @@
   let notifAudioCtx = null;
   let notifStopTimer = null;
   let activeNotifNodes = [];
+
+  function formatDateInputValue(dateObj) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+    const d = String(dateObj.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function getMinDepositEndDate() {
+    const d = new Date();
+    d.setMonth(d.getMonth() + 3);
+    d.setDate(d.getDate() + 1);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }
+
+  function isMoreThanThreeMonths(dateStr) {
+    if (!dateStr) return false;
+    const parts = String(dateStr).split("-");
+    if (parts.length !== 3) return false;
+    const chosen = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 23, 59, 59);
+    const minAllowed = getMinDepositEndDate();
+    return chosen.getTime() >= minAllowed.getTime();
+  }
+
+  function initDepositDateBounds() {
+    const dateInput = document.getElementById("depositEndDateInput");
+    if (!dateInput) return;
+    const minDate = getMinDepositEndDate();
+    const minStr = formatDateInputValue(minDate);
+    dateInput.min = minStr;
+    if (!dateInput.value || !isMoreThanThreeMonths(dateInput.value)) {
+      dateInput.value = minStr;
+    }
+  }
+
+  function openDepositCalendar(inputEl) {
+    initDepositDateBounds();
+    if (inputEl && typeof inputEl.showPicker === "function") {
+      try {
+        inputEl.showPicker();
+      } catch (e) {}
+    }
+  }
+
+  function onDepositAmountChange() {
+    const raw = parseFloat(document.getElementById("depositInput").value || 0);
+    const block = document.getElementById("depositDateBlock");
+    if (block) {
+      if (raw > 0) {
+        block.style.display = "block";
+        initDepositDateBounds();
+      } else {
+        block.style.display = "none";
+      }
+    }
+    previewDeposit();
+  }
 
   function syncNotificationSoundUI() {
     const btn = document.getElementById("soundToggleBtn");
@@ -747,6 +815,7 @@
   }
 
   syncNotificationSoundUI();
+  initDepositDateBounds();
 
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
@@ -809,7 +878,7 @@
     const terms = (stateData && stateData.terms) || [
       "1. Bütün əməliyyatlar ORBİTA virtual WON balı üzərində aparılır.",
       "2. Maksimum kredit 5,000 WON-dur (min 10% faiz, 4 həftəlik).",
-      "3. Əmanət 100 WON və üzəri məbləğlərdədir (həftəlik +1% WON; müddət bitəndən sonra faiz gəlmir).",
+      "3. Əmanət 100 WON və üzəri məbləğlərdədir (həftəlik +1% WON; müddət 3 aydan çox olmalı və bitəndən sonra faiz gəlmir).",
       "4. Aktiv krediti olan şəxs hesabdan çıxa və ya hesabı silə bilməz.",
       "5. Tətbiq silinəndə/bağlananda ORBİTA oyunundan qazanılan ballar kredit borcundan çıxılır."
     ];
@@ -830,6 +899,7 @@
     document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
     if (btn) btn.classList.add("active");
     if (secId === "sec-nitkoin") drawNitChart();
+    if (secId === "sec-deposit") initDepositDateBounds();
   }
 
   async function loginUser() {
@@ -948,6 +1018,8 @@
     const loanWeeksLeft = Number(u.loan_weeks_left ?? (loanRem > 0 ? 4 : 0));
     const depAmt = Number(u.deposit_amount ?? 0);
     const depGain = Number(u.deposit_weekly_gain ?? 0);
+    const savedDepEnd = localStorage.getItem("orbita_deposit_end_" + uname);
+    const displayEndDate = u.deposit_end_at ? String(u.deposit_end_at).slice(0, 10) : (savedDepEnd || "-");
 
     document.getElementById("authScreen").style.display = "none";
     document.getElementById("mainScreen").style.display = "block";
@@ -988,7 +1060,7 @@
 
     document.getElementById("depActiveAmt").textContent = depAmt.toFixed(2) + " WON";
     document.getElementById("depActiveGain").textContent = depGain.toFixed(2) + " WON";
-    document.getElementById("depEndDate").textContent = u.deposit_end_at ? u.deposit_end_at.slice(0, 10) : "-";
+    document.getElementById("depEndDate").textContent = displayEndDate;
 
     updateNitLabels();
     runAutomaticDueChecks(payload);
@@ -1060,10 +1132,16 @@
 
   function previewDeposit() {
     const val = parseFloat(document.getElementById("depositInput").value || 0);
+    const endDateVal = document.getElementById("depositEndDateInput")?.value || "";
+    const minStr = formatDateInputValue(getMinDepositEndDate());
+
     if (val >= 100) {
       const gain = ((val / 100) * 1).toFixed(2);
+      const dateNote = endDateVal
+        ? ` | Götürmə tarixi: ${endDateVal}`
+        : ` | Min tarix: ${minStr} (3 aydan çox)`;
       document.getElementById("depositPreviewText").textContent =
-        `Həftəlik gəlir: +${gain} WON | Müddət bitəndən sonra əlavə faiz gəlmir.`;
+        `Həftəlik gəlir: +${gain} WON${dateNote} | Bitmə tarixindən sonra əlavə faiz gəlmir.`;
     } else {
       document.getElementById("depositPreviewText").textContent =
         `Minimum 100 WON daxil edin.`;
@@ -1072,19 +1150,50 @@
 
   async function createDeposit() {
     clearRedAlert();
+    if (isCardLocked) {
+      showRedAlert("Kartınız kilidlidir! Əmanət üçün əvvəlcə kartı açın.");
+      return;
+    }
     const amount = parseFloat(document.getElementById("depositInput").value);
+    const chosenEndDate = document.getElementById("depositEndDateInput")?.value || "";
+
+    if (!Number.isFinite(amount) || amount < 100 || amount > 5000) {
+      showRedAlert("Əmanət məbləği 100 ilə 5,000 WON arasında olmalıdır!");
+      return;
+    }
+
+    if (!chosenEndDate) {
+      showRedAlert("Zəhmət olmasa WON-u götürəcəyiniz tarixi seçin!");
+      return;
+    }
+
+    if (!isMoreThanThreeMonths(chosenEndDate)) {
+      const minStr = formatDateInputValue(getMinDepositEndDate());
+      showRedAlert(`Əmanət müddəti 3 aydan çox olmalıdır! Ən tez ${minStr} tarixini seçin.`);
+      return;
+    }
+
     const res = await fetch("/api/deposit/open", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ amount })
+      body: JSON.stringify({ amount, end_date: chosenEndDate, withdraw_date: chosenEndDate })
     });
     const out = await res.json();
     if (!out.ok) {
       showRedAlert(out.message);
       return;
     }
+
+    const activeUser = (out.data && (out.data.user || out.data)) || {};
+    const uname = activeUser.username || document.getElementById("uName")?.textContent || localStorage.getItem("bank_orbita_user") || "guest";
+    localStorage.setItem("orbita_deposit_end_" + uname, chosenEndDate);
+    if (!activeUser.deposit_end_at) {
+      activeUser.deposit_end_at = chosenEndDate;
+    }
+
     renderApp(out.data);
-    showToast(out.message);
+    document.getElementById("depEndDate").textContent = chosenEndDate;
+    showToast(out.message || `Əmanət açıldı! Bitmə tarixi: ${chosenEndDate}`);
   }
 
   function updateNitLabels() {
@@ -1450,4 +1559,4 @@
   }
 </script>
 </body>
-    </html>
+      </html>

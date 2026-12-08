@@ -269,12 +269,19 @@
       border-radius: 8px;
       white-space: nowrap;
     }
-    .balance-amount {
-      font-size: 32px;
-      font-weight: 900;
+    .balance-amount-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
       margin: 6px 0;
       position: relative;
       z-index: 1;
+    }
+    .balance-amount {
+      font-size: 32px;
+      font-weight: 900;
+      margin: 0;
     }
     .muted { color: var(--muted); font-size: 13px; }
     label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
@@ -459,11 +466,13 @@
         <div class="orbita-card-number-row">
           <span class="orbita-card-number" id="uCardNum">7388 4921 6053 2026</span>
           <div class="card-mini-actions">
-            <button class="card-mini-btn" type="button" onclick="copyOrbitaCardNumber()" title="Kart nömrəsini kopyala">📋 Kopyala</button>
             <button class="card-mini-btn" id="lockCardBtn" type="button" onclick="toggleCardLock()" title="Kartı kilidlə/aç">🔒 Kilidlə</button>
           </div>
         </div>
-        <div class="balance-amount"><span id="uBalance">0.00</span> WON</div>
+        <div class="balance-amount-row">
+          <div class="balance-amount"><span id="uBalance">0.00</span> WON</div>
+          <button class="card-mini-btn" type="button" onclick="copyOrbitaCardNumber()" title="Kart nömrəsini kopyala">📋 Kopyala</button>
+        </div>
         <div class="orbita-card-footer">
           <div style="font-size:13px;">ORBİTA Balı: <strong id="uOrbitaPts">0.00</strong> WON</div>
           <span class="orbita-card-status" id="uCardBadge">⭐ Standart</span>

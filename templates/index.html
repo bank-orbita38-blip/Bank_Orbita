@@ -62,7 +62,19 @@
       font-size: 13px;
       color: #fff;
     }
-    .menu-wrap { position: relative; }
+    .menu-wrap { position: relative; display: flex; align-items: center; gap: 8px; }
+    .install-top-btn {
+      background: linear-gradient(135deg, #16a34a, #2ec4b6);
+      color: #fff;
+      border: none;
+      height: 38px;
+      padding: 0 11px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
     .dots-btn {
       background: var(--card-2);
       color: var(--text);
@@ -379,6 +391,7 @@
       <span>BANK Orbita</span>
     </div>
     <div class="menu-wrap">
+      <button class="install-top-btn" id="installInfoBtn" type="button" onclick="openInstallInfo()">📲 Tətbiqi endir</button>
       <button class="dots-btn" id="dotsBtn" title="Menyu">⋮</button>
       <div class="dropdown-panel" id="dropdownPanel">
         <button class="dropdown-item" onclick="openTerms()">📜 Bank şərtləri</button>
@@ -557,6 +570,23 @@
   </div>
 </div>
 
+<div class="modal-backdrop" id="installModal">
+  <div class="modal-card">
+    <h3 style="margin-top:0;">📲 BANK Orbita Tətbiqini Yüklə</h3>
+    <p style="font-size:13.5px; line-height:1.55; margin:0 0 10px; color:#e2e8f0;">
+      BANK Orbita Play Store olmadan telefonun ana ekranına ayrı tətbiq kimi qurulur:
+    </p>
+    <p style="font-size:13px; line-height:1.5; margin:0 0 8px; color:var(--muted);">
+      • <strong>Android (Chrome):</strong> Aşağıdakı <strong>Tətbiqi Yüklə</strong> düyməsinə basın və ya brauzer menyusundan <em>Add to Home screen / Install app</em> seçin.
+    </p>
+    <p style="font-size:13px; line-height:1.5; margin:0 0 14px; color:var(--muted);">
+      • <strong>iPhone (Safari):</strong> Aşağıdakı <strong>Paylaş (Share)</strong> düyməsindən <em>Add to Home Screen</em> seçib <strong>Add</strong> düyməsinə basın.
+    </p>
+    <button class="btn btn-green" id="confirmInstallBtn" type="button" onclick="triggerAppInstall()">⬇️ Tətbiqi Yüklə</button>
+    <button class="btn btn-outline" type="button" onclick="closeInstallInfo()">Bağla</button>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="termsModal">
   <div class="modal-card">
     <h3 style="margin-top:0;">BANK Orbita Şərtləri</h3>
@@ -571,6 +601,37 @@
   let nitHistory = [0.8, 1.1, 0.95, 1.3, 1.0, 1.25];
   let activeStakeWon = 0;
   let currentWonValue = 0;
+  let deferredInstallPrompt = null;
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+  });
+
+  function openInstallInfo() {
+    document.getElementById("installModal").classList.add("open");
+  }
+
+  function closeInstallInfo() {
+    document.getElementById("installModal").classList.remove("open");
+  }
+
+  async function triggerAppInstall() {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      closeInstallInfo();
+      if (choice && choice.outcome === "accepted") {
+        showToast("🎉 BANK Orbita tətbiqi yüklənir!");
+      } else {
+        showToast("Yükləmə ləğv edildi.");
+      }
+    } else {
+      closeInstallInfo();
+      showToast("Brauzer menyusundan «Add to Home screen / Install app» seçin!");
+    }
+  }
 
   function showToast(msg) {
     const t = document.getElementById("toastBox");

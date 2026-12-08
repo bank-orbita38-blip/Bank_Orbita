@@ -201,9 +201,10 @@
     }
     .orbita-card-number {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 15px;
-      letter-spacing: 2.2px;
-      color: rgba(255, 255, 255, 0.92);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: rgba(255, 255, 255, 0.96);
       margin: 8px 0 6px;
       position: relative;
       z-index: 1;
@@ -414,7 +415,7 @@
           <div class="orbita-card-chip" title="ORBİTA Kart Çipi"></div>
         </div>
         <div class="muted" style="color:#e2e8f0; position:relative; z-index:1;">İstifadəçi: <strong id="uName">-</strong></div>
-        <div class="orbita-card-number" id="uCardNum">4532 •••• •••• 2026</div>
+        <div class="orbita-card-number" id="uCardNum">7388 4921 6053 2026</div>
         <div class="balance-amount"><span id="uBalance">0.00</span> WON</div>
         <div class="orbita-card-footer">
           <div style="font-size:13px;">ORBİTA Balı: <strong id="uOrbitaPts">0.00</strong> WON</div>
@@ -662,12 +663,19 @@
   }
 
   function formatOrbitaCardNumber(name) {
-    let hash = 0;
+    let h1 = 0;
+    let h2 = 0;
+    let h3 = 0;
     for (let i = 0; i < name.length; i++) {
-      hash = (hash * 31 + name.charCodeAt(i)) % 9000;
+      const ch = name.charCodeAt(i);
+      h1 = (h1 * 31 + ch) % 9000;
+      h2 = (h2 * 37 + ch * 3) % 9000;
+      h3 = (h3 * 41 + ch * 7) % 9000;
     }
-    const last4 = String(1000 + hash).slice(-4);
-    return `4532 •••• •••• ${last4}`;
+    const block2 = String(1000 + h1).slice(-4);
+    const block3 = String(1000 + h2).slice(-4);
+    const block4 = String(1000 + h3).slice(-4);
+    return `7388 ${block2} ${block3} ${block4}`;
   }
 
   function renderApp(payload) {

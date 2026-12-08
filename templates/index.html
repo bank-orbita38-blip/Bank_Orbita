@@ -470,6 +470,28 @@
         <input id="transferAmt" type="number" min="1" placeholder="Məsələn: 100" />
         <button class="btn" type="button" onclick="sendWonTransfer()">Köçürmə Et</button>
       </div>
+
+      <!-- YENİ ƏLAVƏ: Tətbiq Bildirişləri (Kredit 1 gün qalmış / Əmanət bitəndə) -->
+      <div class="card" id="orbitaNotifyCard">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+          <h3 style="margin:0; font-size:16px;">🔔 Tətbiq Bildirişləri</h3>
+          <button class="btn btn-green" type="button" style="width:auto; padding:7px 12px; font-size:12px;" id="enableNotifyBtn" onclick="requestOrbitaNotifications()">
+            İcazə Ver
+          </button>
+        </div>
+        <div class="muted" id="notifyStatusText" style="font-size:12px; margin-bottom:10px;">
+          Kredit ödənişinə 1 gün qalmış və əmanət müddəti bitəndə telefon bildirişi göndərir.
+        </div>
+        <div id="pendingNotifyBox" style="margin-bottom:10px;"></div>
+        <div class="row-2">
+          <button class="btn btn-orange" type="button" style="padding:10px; font-size:12.5px;" onclick="simulateLoanOneDayLeft()">
+            ⏳ Kredit: 1 gün qalıb
+          </button>
+          <button class="btn" type="button" style="padding:10px; font-size:12.5px;" onclick="simulateDepositFinished()">
+            💰 Əmanət: Müddət bitdi
+          </button>
+        </div>
+      </div>
     </div>
 
     <div class="section" id="sec-loan">
@@ -792,6 +814,8 @@
     document.getElementById("depEndDate").textContent = u.deposit_end_at ? u.deposit_end_at.slice(0, 10) : "-";
 
     updateNitLabels();
+    checkDueOrbitaAlerts(u);
+    renderPendingOrbitaNotifications();
 
     const hList = document.getElementById("historyList");
     if (!payload.history || payload.history.length === 0) {
@@ -1071,9 +1095,158 @@
     }
   }
 
+  // --- YENİ ƏLAVƏ: Tətbiq bildirişləri (kreditə 1 gün qalmış və əmanət bitəndə) ---
+  function getStoredOrbitaAlerts() {
+    try {
+      return JSON.parse(localStorage.getItem("orbita_app_alerts") || "[]");
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveStoredOrbitaAlerts(list) {
+    localStorage.setItem("orbita_app_alerts", JSON.stringify(list.slice(0, 10)));
+  }
+
+  function updateNotifyPermissionUI() {
+    const statusEl = document.getElementById("notifyStatusText");
+    const btnEl = document.getElementById("enableNotifyBtn");
+    if (!statusEl || !btnEl) return;
+
+    if (!("Notification" in window)) {
+      statusEl.textContent = "Bu cihazda sistem bildirişləri dəstəklənmir; daxili xəbərdarlıqlar aktivdir.";
+      btnEl.textContent = "Aktivdir";
+      return;
+    }
+
+    if (Notification.permission === "granted") {
+      statusEl.textContent = "✅ Sistem bildirişləri açıqdır (tətbiqə girməyəndə də gələ bilər).";
+      btnEl.textContent = "Açıqdır";
+    } else if (Notification.permission === "denied") {
+      statusEl.textContent = "⚠️ Brauzer bildiriş icazəsi bağlıdır. Parametrlərdən açmaq olar.";
+      btnEl.textContent = "İcazə ver";
+    } else {
+      statusEl.textContent = "Tətbiqə girməyəndə xəbərdarlıq almaq üçün «İcazə Ver» basın.";
+      btnEl.textContent = "İcazə Ver";
+    }
+  }
+
+  async function requestOrbitaNotifications() {
+    if (!("Notification" in window)) {
+      showToast("Daxili xəbərdarlıq sistemi aktivdir!");
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    updateNotifyPermissionUI();
+    if (perm === "granted") {
+      showToast("🔔 BANK Orbita bildirişləri aktivləşdirildi!");
+    } else {
+      showRedAlert("Bildiriş icazəsi verilmədi.");
+    }
+  }
+
+  async function dispatchOrbitaSystemNotification(title, body, tagKey) {
+    const alerts = getStoredOrbitaAlerts();
+    const alreadyExists = alerts.some(a => a.tag === tagKey);
+    if (!alreadyExists) {
+      alerts.unshift({
+        id: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        tag: tagKey,
+        title,
+        body,
+        time: new Date().toLocaleString()
+      });
+      saveStoredOrbitaAlerts(alerts);
+    }
+
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        if ("serviceWorker" in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg && reg.showNotification) {
+            await reg.showNotification(title, {
+              body,
+              tag: tagKey,
+              icon: "/static/icon-192.png",
+              badge: "/static/icon-192.png"
+            });
+            renderPendingOrbitaNotifications();
+            return;
+          }
+        }
+        new Notification(title, { body, tag: tagKey });
+      } catch (e) {}
+    }
+
+    showToast(`🔔 ${title}: ${body}`);
+    renderPendingOrbitaNotifications();
+  }
+
+  function renderPendingOrbitaNotifications() {
+    const box = document.getElementById("pendingNotifyBox");
+    if (!box) return;
+    const alerts = getStoredOrbitaAlerts();
+    if (!alerts.length) {
+      box.innerHTML = "";
+      return;
+    }
+    box.innerHTML = alerts.slice(0, 3).map(a => `
+      <div class="history-item" style="border-left:3px solid var(--accent-2); margin-bottom:8px;">
+        <div style="font-weight:800; font-size:13px;">${a.title}</div>
+        <div style="margin-top:3px; color:#e2e8f0; font-size:12.5px;">${a.body}</div>
+        <div class="muted" style="font-size:10.5px; margin-top:4px;">${a.time}</div>
+      </div>
+    `).join("");
+  }
+
+  function checkDueOrbitaAlerts(u) {
+    if (!u) return;
+    const loanRem = Number(u.loan_remaining ?? 0);
+    const loanDueAt = u.loan_due_at || u.loan_next_payment_at;
+    if (loanRem > 0 && loanDueAt) {
+      const diffHours = (new Date(loanDueAt).getTime() - Date.now()) / (1000 * 60 * 60);
+      if (diffHours > 0 && diffHours <= 24) {
+        dispatchOrbitaSystemNotification(
+          "BANK Orbita — Kredit Xəbərdarlığı",
+          "Kreditin ödənməsinə 1 gün qalıb! Vaxtında ödəniş edin.",
+          "loan_1d_" + String(loanDueAt).slice(0, 10)
+        );
+      }
+    }
+
+    const depAmt = Number(u.deposit_amount ?? 0);
+    const depEndAt = u.deposit_end_at;
+    if (depAmt > 0 && depEndAt && new Date(depEndAt).getTime() <= Date.now()) {
+      dispatchOrbitaSystemNotification(
+        "BANK Orbita — Əmanət Bitdi",
+        "Yatırılmış pulun müddəti bitdi! Pulu götürmək üçün Əmanət bölməsinə keçin.",
+        "dep_done_" + String(depEndAt).slice(0, 10)
+      );
+    }
+  }
+
+  function simulateLoanOneDayLeft() {
+    dispatchOrbitaSystemNotification(
+      "BANK Orbita — Kredit Xəbərdarlığı",
+      "Kreditin ödənməsinə 1 gün qalıb! Həftəlik ödənişi unutmayın.",
+      "sim_loan_1d_" + new Date().toISOString().slice(0, 10)
+    );
+  }
+
+  function simulateDepositFinished() {
+    dispatchOrbitaSystemNotification(
+      "BANK Orbita — Əmanət Bitdi",
+      "Yatırılmış pulun müddəti bitdi! Pulu götürmək üçün Əmanət bölməsinə baxın.",
+      "sim_dep_done_" + new Date().toISOString().slice(0, 10)
+    );
+  }
+
+  updateNotifyPermissionUI();
+  renderPendingOrbitaNotifications();
+
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/static/sw.js").catch(() => {});
   }
 </script>
 </body>
-</html>
+  </html>

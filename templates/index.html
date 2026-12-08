@@ -137,11 +137,103 @@
       border-radius: 18px;
       padding: 18px;
       margin-bottom: 14px;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 14px 30px rgba(15, 23, 42, 0.6);
+    }
+    .balance-box::before {
+      content: "";
+      position: absolute;
+      width: 190px;
+      height: 190px;
+      right: -55px;
+      top: -65px;
+      border-radius: 50%;
+      background: rgba(255, 159, 28, 0.22);
+      pointer-events: none;
+    }
+    .balance-box::after {
+      content: "";
+      position: absolute;
+      width: 150px;
+      height: 150px;
+      left: -45px;
+      bottom: -70px;
+      border-radius: 50%;
+      background: rgba(46, 196, 182, 0.16);
+      pointer-events: none;
+    }
+    .orbita-bank-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      position: relative;
+      z-index: 1;
+    }
+    .orbita-bank-logo {
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: #ffffff;
+      background: rgba(11, 19, 43, 0.35);
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .orbita-card-chip {
+      width: 38px;
+      height: 28px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, #fde68a, #f59e0b);
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      position: relative;
+      box-shadow: inset 0 0 0 1px rgba(120, 53, 15, 0.35);
+    }
+    .orbita-card-chip::after {
+      content: "";
+      position: absolute;
+      inset: 5px 8px;
+      border: 1px solid rgba(120, 53, 15, 0.45);
+      border-radius: 4px;
+    }
+    .orbita-card-number {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 15px;
+      letter-spacing: 2.2px;
+      color: rgba(255, 255, 255, 0.92);
+      margin: 8px 0 6px;
+      position: relative;
+      z-index: 1;
+    }
+    .orbita-card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 10px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed rgba(255, 255, 255, 0.22);
+      position: relative;
+      z-index: 1;
+    }
+    .orbita-card-status {
+      font-size: 11px;
+      font-weight: 800;
+      color: #fde68a;
+      background: rgba(11, 19, 43, 0.42);
+      padding: 4px 9px;
+      border-radius: 8px;
+      white-space: nowrap;
     }
     .balance-amount {
       font-size: 32px;
       font-weight: 900;
       margin: 6px 0;
+      position: relative;
+      z-index: 1;
     }
     .muted { color: var(--muted); font-size: 13px; }
     label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
@@ -317,9 +409,17 @@
   <div class="container" id="mainScreen" style="display:none;">
     <div class="section active" id="sec-home">
       <div class="balance-box">
-        <div class="muted" style="color:#e2e8f0;">İstifadəçi: <strong id="uName">-</strong></div>
+        <div class="orbita-bank-card-top">
+          <span class="orbita-bank-logo">ORBİTA BANK</span>
+          <div class="orbita-card-chip" title="ORBİTA Kart Çipi"></div>
+        </div>
+        <div class="muted" style="color:#e2e8f0; position:relative; z-index:1;">İstifadəçi: <strong id="uName">-</strong></div>
+        <div class="orbita-card-number" id="uCardNum">4532 •••• •••• 2026</div>
         <div class="balance-amount"><span id="uBalance">0.00</span> WON</div>
-        <div style="font-size:13px;">ORBİTA Balı: <strong id="uOrbitaPts">0.00</strong> WON</div>
+        <div class="orbita-card-footer">
+          <div style="font-size:13px;">ORBİTA Balı: <strong id="uOrbitaPts">0.00</strong> WON</div>
+          <span class="orbita-card-status" id="uCardBadge">⭐ Standart</span>
+        </div>
       </div>
 
       <div class="row-2" style="margin-bottom:14px;">
@@ -561,6 +661,15 @@
     }
   }
 
+  function formatOrbitaCardNumber(name) {
+    let hash = 0;
+    for (let i = 0; i < name.length; i++) {
+      hash = (hash * 31 + name.charCodeAt(i)) % 9000;
+    }
+    const last4 = String(1000 + hash).slice(-4);
+    return `4532 •••• •••• ${last4}`;
+  }
+
   function renderApp(payload) {
     stateData = payload;
     const u = payload.user || payload;
@@ -579,19 +688,29 @@
     document.getElementById("bottomNav").style.display = "grid";
 
     document.getElementById("uName").textContent = uname;
+    const cardNumEl = document.getElementById("uCardNum");
+    if (cardNumEl) cardNumEl.textContent = formatOrbitaCardNumber(uname);
     document.getElementById("uBalance").textContent = wonBal.toFixed(2);
     document.getElementById("uOrbitaPts").textContent = orbitaPts.toFixed(2);
     document.getElementById("uLoanRem").textContent = loanRem.toFixed(2) + " WON";
     document.getElementById("uDeposit").textContent = depAmt.toFixed(2) + " WON";
 
     const rankEl = document.getElementById("uRank");
+    const badgeEl = document.getElementById("uCardBadge");
+    const balBoxEl = document.querySelector(".balance-box");
     if (rankEl) {
       if (wonBal >= 5000 || depAmt >= 2000) {
         rankEl.textContent = "👑 VIP Orbita Müştərisi";
+        if (badgeEl) badgeEl.textContent = "👑 VIP CARD";
+        if (balBoxEl) balBoxEl.style.background = "linear-gradient(135deg, #4c1d95, #d97706)";
       } else if (wonBal >= 1500 || depAmt >= 500) {
         rankEl.textContent = "💎 Etibarlı Müştəri";
+        if (badgeEl) badgeEl.textContent = "💎 GOLD CARD";
+        if (balBoxEl) balBoxEl.style.background = "linear-gradient(135deg, #0f766e, #2563eb)";
       } else {
         rankEl.textContent = "⭐ Standart Müştəri";
+        if (badgeEl) badgeEl.textContent = "⭐ STANDART";
+        if (balBoxEl) balBoxEl.style.background = "linear-gradient(135deg, #1d3557, #3a86ff)";
       }
     }
 
@@ -888,4 +1007,4 @@
   }
 </script>
 </body>
-  </html>
+</html>

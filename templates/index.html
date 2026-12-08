@@ -93,7 +93,7 @@
       position: absolute;
       right: 0;
       top: 46px;
-      width: 210px;
+      width: 230px;
       background: #161f38;
       border: 1px solid rgba(255,255,255,0.16);
       border-radius: 14px;
@@ -429,6 +429,7 @@
       <button class="install-top-btn" id="installInfoBtn" type="button" onclick="openInstallInfo()">📲 Tətbiqi endir</button>
       <button class="dots-btn" id="dotsBtn" title="Menyu">⋮</button>
       <div class="dropdown-panel" id="dropdownPanel">
+        <button class="dropdown-item" id="soundToggleBtn" type="button" onclick="toggleNotificationSound(event)">🔔 Bildiriş səsi: Aktiv</button>
         <button class="dropdown-item" onclick="openTerms()">📜 Bank şərtləri</button>
         <button class="dropdown-item" onclick="accountAction('logout')">🚪 Hesabdan çıx</button>
         <button class="dropdown-item danger" onclick="accountAction('delete')">🗑️ Hesabı sil</button>
@@ -648,6 +649,104 @@
   let currentWonValue = 0;
   let deferredInstallPrompt = null;
   let isCardLocked = false;
+  let notificationSoundEnabled = localStorage.getItem("orbita_notif_sound") !== "0";
+  let notifAudioCtx = null;
+  let notifStopTimer = null;
+  let activeNotifNodes = [];
+
+  function syncNotificationSoundUI() {
+    const btn = document.getElementById("soundToggleBtn");
+    if (!btn) return;
+    btn.textContent = notificationSoundEnabled
+      ? "🔔 Bildiriş səsi: Aktiv"
+      : "🔕 Bildiriş səsi: Deaktiv";
+  }
+
+  function stopNotificationSound() {
+    if (notifStopTimer) {
+      clearTimeout(notifStopTimer);
+      notifStopTimer = null;
+    }
+    activeNotifNodes.forEach(({ osc, gain }) => {
+      try { gain.gain.cancelScheduledValues(0); } catch (e) {}
+      try { gain.gain.setValueAtTime(0.0001, notifAudioCtx.currentTime); } catch (e) {}
+      try { osc.stop(); } catch (e) {}
+      try { osc.disconnect(); } catch (e) {}
+      try { gain.disconnect(); } catch (e) {}
+    });
+    activeNotifNodes = [];
+  }
+
+  function playNotificationSound(durationSec = 4) {
+    if (!notificationSoundEnabled) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+
+    try {
+      stopNotificationSound();
+      if (!notifAudioCtx) {
+        notifAudioCtx = new AudioCtx();
+      }
+      if (notifAudioCtx.state === "suspended") {
+        notifAudioCtx.resume().catch(() => {});
+      }
+
+      const clampedSec = Math.min(5, Math.max(3, Number(durationSec) || 4));
+      const now = notifAudioCtx.currentTime;
+      const pattern = [
+        { offset: 0.0, dur: 0.24, freq: 784 },
+        { offset: 0.30, dur: 0.28, freq: 987.77 },
+        { offset: 0.64, dur: 0.38, freq: 1174.66 },
+        { offset: 1.35, dur: 0.24, freq: 784 },
+        { offset: 1.65, dur: 0.28, freq: 987.77 },
+        { offset: 1.99, dur: 0.42, freq: 1174.66 },
+        { offset: 2.75, dur: 0.26, freq: 880 },
+        { offset: 3.08, dur: 0.45, freq: 1174.66 }
+      ];
+
+      pattern.forEach(({ offset, dur, freq }) => {
+        if (offset >= clampedSec) return;
+        const actualDur = Math.min(dur, Math.max(0.05, clampedSec - offset));
+        const osc = notifAudioCtx.createOscillator();
+        const gain = notifAudioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + offset);
+
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + offset + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + actualDur);
+
+        osc.connect(gain);
+        gain.connect(notifAudioCtx.destination);
+
+        osc.start(now + offset);
+        osc.stop(now + offset + actualDur + 0.02);
+        activeNotifNodes.push({ osc, gain });
+      });
+
+      notifStopTimer = setTimeout(() => {
+        stopNotificationSound();
+      }, clampedSec * 1000 + 80);
+    } catch (e) {}
+  }
+
+  function toggleNotificationSound(e) {
+    if (e) e.stopPropagation();
+    notificationSoundEnabled = !notificationSoundEnabled;
+    localStorage.setItem("orbita_notif_sound", notificationSoundEnabled ? "1" : "0");
+    syncNotificationSoundUI();
+    document.getElementById("dropdownPanel").classList.remove("open");
+
+    if (notificationSoundEnabled) {
+      playNotificationSound(3);
+      showToast("🔔 Bildiriş səsi aktiv edildi!");
+    } else {
+      stopNotificationSound();
+      showToast("🔕 Bildiriş səsi deaktiv edildi!");
+    }
+  }
+
+  syncNotificationSoundUI();
 
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
@@ -1232,6 +1331,8 @@
     if (wasAutoNotificationSent(tagKey)) return;
     markAutoNotificationSent(tagKey);
 
+    playNotificationSound(4);
+
     if ("Notification" in window && Notification.permission === "granted") {
       try {
         if ("serviceWorker" in navigator) {
@@ -1240,13 +1341,14 @@
             await reg.showNotification(title, {
               body,
               tag: tagKey,
+              silent: true,
               icon: "/static/icon-192.png",
               badge: "/static/icon-192.png"
             });
             return;
           }
         }
-        new Notification(title, { body, tag: tagKey });
+        new Notification(title, { body, tag: tagKey, silent: true });
       } catch (e) {}
     }
   }
@@ -1348,4 +1450,4 @@
   }
 </script>
 </body>
-  </html>
+    </html>

@@ -349,6 +349,11 @@
       border-color: var(--accent);
       color: #fff;
     }
+    .loan-term-chip.disabled-term {
+      opacity: 0.35;
+      cursor: not-allowed;
+      text-decoration: line-through;
+    }
     .btn {
       width: 100%;
       padding: 13px;
@@ -621,7 +626,7 @@
     <div class="section" id="sec-loan">
       <div class="card">
         <h3 style="margin-top:0;">WON Krediti (Max 5,000 WON)</h3>
-        <p class="muted">Kredit məbləğini yazın — faiz, ümumi geri ödəniş, həftə sonu ödəniş və ay/həftə bölməsi avtomatik çıxacaq.</p>
+        <p class="muted">Kredit məbləğini yazın — 2–16 ay (2-2 artan) bölmə, faiz, ümumi geri ödəniş və həftə sonu ödəniş avtomatik hesablanacaq.</p>
 
         <label for="loanSearchInput">Kredit Məbləğini Yazın (Max 5,000 WON)</label>
         <input id="loanSearchInput" type="number" min="1" step="1" placeholder="Məsələn: 1000" oninput="onLoanSearchChange()" />
@@ -642,16 +647,20 @@
             </div>
             <div class="loan-info-box">
               <span>Seçilən bölmə</span>
-              <strong id="loanCalcInstallment" style="color:#ff9f1c;">1 Ay (1 ödəniş)</strong>
+              <strong id="loanCalcInstallment" style="color:#ff9f1c;">2 Ay (8 həftə)</strong>
             </div>
           </div>
 
-          <div class="muted" style="font-size:12px;">Bölmə imkanları (1–4 ay):</div>
+          <div class="muted" style="font-size:12px;">Bölmə imkanları (2–16 ay, 2-2 artım; 2,000 WON-dan sonra 2 və 4 ay yığışdırılır):</div>
           <div class="loan-term-row" id="loanTermChips">
-            <button class="loan-term-chip active" type="button" data-months="1" onclick="selectLoanMonths(1)">1 Ay</button>
-            <button class="loan-term-chip" type="button" data-months="2" onclick="selectLoanMonths(2)">2 Ay</button>
-            <button class="loan-term-chip" type="button" data-months="3" onclick="selectLoanMonths(3)">3 Ay</button>
+            <button class="loan-term-chip active" type="button" data-months="2" onclick="selectLoanMonths(2)">2 Ay</button>
             <button class="loan-term-chip" type="button" data-months="4" onclick="selectLoanMonths(4)">4 Ay</button>
+            <button class="loan-term-chip" type="button" data-months="6" onclick="selectLoanMonths(6)">6 Ay</button>
+            <button class="loan-term-chip" type="button" data-months="8" onclick="selectLoanMonths(8)">8 Ay</button>
+            <button class="loan-term-chip" type="button" data-months="10" onclick="selectLoanMonths(10)">10 Ay</button>
+            <button class="loan-term-chip" type="button" data-months="12" onclick="selectLoanMonths(12)">12 Ay</button>
+            <button class="loan-term-chip" type="button" data-months="14" onclick="selectLoanMonths(14)">14 Ay</button>
+            <button class="loan-term-chip" type="button" data-months="16" onclick="selectLoanMonths(16)">16 Ay</button>
           </div>
           <div class="muted" id="loanScheduleSummary" style="margin-top:8px; font-size:12px; color:#cbd5e1;">
             Kredit məbləği yazanda aylıq və həftəlik ödəniş cədvəli burada görünəcək.
@@ -814,7 +823,7 @@
   let currentWonValue = 0;
   let deferredInstallPrompt = null;
   let isCardLocked = false;
-  let selectedLoanMonths = 1;
+  let selectedLoanMonths = 2;
   let lastTransferReceipt = null;
   let notificationSoundEnabled = localStorage.getItem("orbita_notif_sound") !== "0";
   let notifAudioCtx = null;
@@ -822,6 +831,41 @@
   let activeNotifNodes = [];
 
   const MAX_LOAN_WON = 5000;
+  const OVER_2000_THRESHOLD = 2000;
+  const ALL_LOAN_MONTHS = [2, 4, 6, 8, 10, 12, 14, 16];
+
+  function getAllowedLoanMonths(amount) {
+    const amt = Number(amount) || 0;
+    if (amt > OVER_2000_THRESHOLD) {
+      return ALL_LOAN_MONTHS.filter(m => m >= 6);
+    }
+    return ALL_LOAN_MONTHS;
+  }
+
+  function getSuggestedLoanMonths(amount) {
+    const amt = Number(amount) || 0;
+    if (amt <= 0) return 2;
+    if (amt <= 1000) return 2;
+    if (amt <= 2000) return 4;
+    if (amt <= 2500) return 8;
+    if (amt <= 3000) return 10;
+    if (amt <= 3500) return 12;
+    if (amt <= 4250) return 14;
+    return 16;
+  }
+
+  function syncLoanMonthChips(amount) {
+    const allowed = getAllowedLoanMonths(amount);
+    if (!allowed.includes(selectedLoanMonths)) {
+      selectedLoanMonths = allowed[0];
+    }
+    document.querySelectorAll("#loanTermChips .loan-term-chip").forEach(chip => {
+      const m = Number(chip.getAttribute("data-months"));
+      const isAllowed = allowed.includes(m);
+      chip.classList.toggle("disabled-term", !isAllowed);
+      chip.classList.toggle("active", isAllowed && m === selectedLoanMonths);
+    });
+  }
 
   function getLoanRatePercent(amount) {
     const step = Math.max(0, Math.floor((Number(amount) - 500) / 500));
@@ -830,17 +874,18 @@
 
   function calculateLoanPlan(amount, months = selectedLoanMonths) {
     const safeAmt = Math.max(0, Number(amount) || 0);
-    const safeMonths = Math.min(4, Math.max(1, Number(months) || 1));
+    const allowed = getAllowedLoanMonths(safeAmt);
+    const validMonths = allowed.includes(Number(months)) ? Number(months) : allowed[0];
     const ratePct = getLoanRatePercent(safeAmt);
     const totalReturn = Number((safeAmt * (1 + ratePct / 100)).toFixed(2));
-    const weeks = safeMonths * 4;
-    const monthlyPay = Number((totalReturn / safeMonths).toFixed(2));
+    const weeks = validMonths * 4;
+    const monthlyPay = Number((totalReturn / validMonths).toFixed(2));
     const weeklyPay = Number((totalReturn / weeks).toFixed(2));
     return {
       principal: safeAmt,
       ratePct,
       totalReturn,
-      months: safeMonths,
+      months: validMonths,
       weeks,
       monthlyPay,
       weeklyPay
@@ -848,11 +893,16 @@
   }
 
   function selectLoanMonths(months) {
-    selectedLoanMonths = Math.min(4, Math.max(1, Number(months) || 1));
-    document.querySelectorAll("#loanTermChips .loan-term-chip").forEach(chip => {
-      const m = Number(chip.getAttribute("data-months"));
-      chip.classList.toggle("active", m === selectedLoanMonths);
-    });
+    const raw = parseFloat(document.getElementById("loanSearchInput")?.value || 0);
+    const allowed = getAllowedLoanMonths(raw);
+    const mNum = Number(months);
+    if (!allowed.includes(mNum)) {
+      showRedAlert("2,000 WON-dan yuxarı kreditlərdə 2 və 4 aylıq ödəniş yığışdırılıb!");
+      return;
+    }
+    clearRedAlert();
+    selectedLoanMonths = mNum;
+    syncLoanMonthChips(raw);
     updateLoanSearchPreview();
   }
 
@@ -861,13 +911,17 @@
     const raw = parseFloat(document.getElementById("loanSearchInput")?.value || 0);
     if (Number.isFinite(raw) && raw > MAX_LOAN_WON) {
       showRedAlert("5000 dən artıq won verilmir");
+    } else if (Number.isFinite(raw) && raw > 0) {
+      selectedLoanMonths = getSuggestedLoanMonths(raw);
     }
+    syncLoanMonthChips(raw);
     updateLoanSearchPreview();
   }
 
   function updateLoanSearchPreview() {
     const raw = parseFloat(document.getElementById("loanSearchInput")?.value || 0);
     const validAmt = Number.isFinite(raw) && raw > 0 ? raw : 0;
+    syncLoanMonthChips(validAmt);
     const plan = calculateLoanPlan(validAmt, selectedLoanMonths);
 
     document.getElementById("loanCalcRate").textContent = `${plan.ratePct}%`;
@@ -888,9 +942,13 @@
       return;
     }
 
+    const over2000Note = validAmt > OVER_2000_THRESHOLD
+      ? " (2,000 WON-dan yuxarı olduğu üçün 2 və 4 aylıq ödənişlər deaktivdir)"
+      : "";
+
     summaryEl.textContent =
       `${validAmt.toFixed(2)} WON kredit üçün ${plan.ratePct}% faizlə ümumi ${plan.totalReturn.toFixed(2)} WON qaytarılır: ` +
-      `aylıq ${plan.monthlyPay.toFixed(2)} WON (${plan.months} ay) və ya həftə sonu ${plan.weeklyPay.toFixed(2)} WON (${plan.weeks} həftə).`;
+      `aylıq ${plan.monthlyPay.toFixed(2)} WON (${plan.months} ay) və ya həftə sonu ${plan.weeklyPay.toFixed(2)} WON (${plan.weeks} həftə)${over2000Note}.`;
   }
 
   function formatDateInputValue(dateObj) {
@@ -1328,7 +1386,7 @@
   function openTerms() {
     const terms = (stateData && stateData.terms) || [
       "1. Bütün əməliyyatlar ORBİTA virtual WON balı üzərində aparılır.",
-      "2. Maksimum kredit 5,000 WON-dur (min 10% faiz, 4 həftəlik).",
+      "2. Maksimum kredit 5,000 WON-dur (min 10% faiz, 2–16 ay arası 2-2 artan plan; 2,000 WON-dan sonra 2 və 4 ay yığışdırılır).",
       "3. Əmanət 100 WON və üzəri məbləğlərdədir (həftəlik +1% WON; müddət 3 aydan çox olmalı və bitəndən sonra faiz gəlmir).",
       "4. Aktiv krediti olan şəxs hesabdan çıxa və ya hesabı silə bilməz.",
       "5. Tətbiq silinəndə/bağlananda ORBİTA oyunundan qazanılan ballar kredit borcundan çıxılır."
@@ -1518,7 +1576,7 @@
     const orbitaPts = Number(u.orbita_points ?? 0);
     const loanRem = Number(u.loan_remaining ?? 0);
     const loanWeekly = Number(u.loan_weekly ?? 0);
-    const loanWeeksLeft = Number(u.loan_weeks_left ?? (loanRem > 0 ? 4 : 0));
+    const loanWeeksLeft = Number(u.loan_weeks_left ?? (loanRem > 0 ? 8 : 0));
     const depAmt = Number(u.deposit_amount ?? 0);
     const depGain = Number(u.deposit_weekly_gain ?? 0);
     const savedMeta = loadDepositMeta(uname);
@@ -2114,4 +2172,4 @@
   }
 </script>
 </body>
-          </html>
+  </html>

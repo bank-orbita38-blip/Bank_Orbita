@@ -329,7 +329,7 @@
     }
     .loan-term-row {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       gap: 6px;
       margin-top: 6px;
     }
@@ -626,7 +626,7 @@
     <div class="section" id="sec-loan">
       <div class="card">
         <h3 style="margin-top:0;">WON Krediti (Max 5,000 WON)</h3>
-        <p class="muted">Kredit məbləğini yazın — 2–16 ay (2-2 artan) bölmə, faiz, ümumi geri ödəniş və həftə sonu ödəniş avtomatik hesablanacaq.</p>
+        <p class="muted">Kredit məbləğini yazın — 2–12 ay (2-2 artan) bölmə, faiz, ümumi geri ödəniş və həftə sonu ödəniş avtomatik hesablanacaq.</p>
 
         <label for="loanSearchInput">Kredit Məbləğini Yazın (Max 5,000 WON)</label>
         <input id="loanSearchInput" type="number" min="1" step="1" placeholder="Məsələn: 1000" oninput="onLoanSearchChange()" />
@@ -651,7 +651,7 @@
             </div>
           </div>
 
-          <div class="muted" style="font-size:12px;">Bölmə imkanları (2–16 ay, 2-2 artım; 2,000 WON-dan sonra 2 və 4 ay yığışdırılır):</div>
+          <div class="muted" style="font-size:12px;">Bölmə imkanları (2–12 ay, 2-2 artım; 2,000 WON-dan sonra 2 və 4 ay yığışdırılır):</div>
           <div class="loan-term-row" id="loanTermChips">
             <button class="loan-term-chip active" type="button" data-months="2" onclick="selectLoanMonths(2)">2 Ay</button>
             <button class="loan-term-chip" type="button" data-months="4" onclick="selectLoanMonths(4)">4 Ay</button>
@@ -659,8 +659,6 @@
             <button class="loan-term-chip" type="button" data-months="8" onclick="selectLoanMonths(8)">8 Ay</button>
             <button class="loan-term-chip" type="button" data-months="10" onclick="selectLoanMonths(10)">10 Ay</button>
             <button class="loan-term-chip" type="button" data-months="12" onclick="selectLoanMonths(12)">12 Ay</button>
-            <button class="loan-term-chip" type="button" data-months="14" onclick="selectLoanMonths(14)">14 Ay</button>
-            <button class="loan-term-chip" type="button" data-months="16" onclick="selectLoanMonths(16)">16 Ay</button>
           </div>
           <div class="muted" id="loanScheduleSummary" style="margin-top:8px; font-size:12px; color:#cbd5e1;">
             Kredit məbləği yazanda aylıq və həftəlik ödəniş cədvəli burada görünəcək.
@@ -832,7 +830,7 @@
 
   const MAX_LOAN_WON = 5000;
   const OVER_2000_THRESHOLD = 2000;
-  const ALL_LOAN_MONTHS = [2, 4, 6, 8, 10, 12, 14, 16];
+  const ALL_LOAN_MONTHS = [2, 4, 6, 8, 10, 12];
 
   function getAllowedLoanMonths(amount) {
     const amt = Number(amount) || 0;
@@ -847,11 +845,10 @@
     if (amt <= 0) return 2;
     if (amt <= 1000) return 2;
     if (amt <= 2000) return 4;
-    if (amt <= 2500) return 8;
-    if (amt <= 3000) return 10;
-    if (amt <= 3500) return 12;
-    if (amt <= 4250) return 14;
-    return 16;
+    if (amt <= 2500) return 6;
+    if (amt <= 3000) return 8;
+    if (amt <= 4000) return 10;
+    return 12;
   }
 
   function syncLoanMonthChips(amount) {
@@ -1386,7 +1383,7 @@
   function openTerms() {
     const terms = (stateData && stateData.terms) || [
       "1. Bütün əməliyyatlar ORBİTA virtual WON balı üzərində aparılır.",
-      "2. Maksimum kredit 5,000 WON-dur (min 10% faiz, 2–16 ay arası 2-2 artan plan; 2,000 WON-dan sonra 2 və 4 ay yığışdırılır).",
+      "2. Maksimum kredit 5,000 WON-dur (min 10% faiz, 2–12 ay arası 2-2 artan plan; 2,000 WON-dan sonra 2 və 4 ay yığışdırılır).",
       "3. Əmanət 100 WON və üzəri məbləğlərdədir (həftəlik +1% WON; müddət 3 aydan çox olmalı və bitəndən sonra faiz gəlmir).",
       "4. Aktiv krediti olan şəxs hesabdan çıxa və ya hesabı silə bilməz.",
       "5. Tətbiq silinəndə/bağlananda ORBİTA oyunundan qazanılan ballar kredit borcundan çıxılır."
@@ -2172,4 +2169,4 @@
   }
 </script>
 </body>
-  </html>
+          </html>

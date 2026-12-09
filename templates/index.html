@@ -4,8 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
   <title>BANK Orbita</title>
-  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="manifest" id="orbitaManifestLink" href="/static/manifest.json" />
   <meta name="theme-color" content="#0b132b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="BANK Orbita" />
   <style>
     :root {
       --bg: #0b132b;
@@ -26,6 +29,9 @@
       display: flex;
       justify-content: center;
       min-height: 100vh;
+    }
+    body.installed-app-mode .install-top-btn {
+      display: none;
     }
     .app-shell {
       width: 100%;
@@ -826,13 +832,10 @@
   <div class="modal-card">
     <h3 style="margin-top:0;">📲 BANK Orbita Tətbiqini Yüklə</h3>
     <p style="font-size:13.5px; line-height:1.55; margin:0 0 10px; color:#e2e8f0;">
-      BANK Orbita Play Store olmadan telefonun ana ekranına ayrı tətbiq kimi qurulur:
-    </p>
-    <p style="font-size:13px; line-height:1.5; margin:0 0 8px; color:var(--muted);">
-      • <strong>Android (Chrome):</strong> Aşağıdakı <strong>Tətbiqi Yüklə</strong> düyməsinə basın və ya brauzer menyusundan <em>Add to Home screen / Install app</em> seçin.
+      <strong>Tətbiqi Yüklə</strong> düyməsinə basdıqda tətbiq quraşdırma/qısayol paketini avtomatik endirir və ekranda tətbiq görünüşünü açır.
     </p>
     <p style="font-size:13px; line-height:1.5; margin:0 0 14px; color:var(--muted);">
-      • <strong>iPhone (Safari):</strong> Aşağıdakı <strong>Paylaş (Share)</strong> düyməsindən <em>Add to Home Screen</em> seçib <strong>Add</strong> düyməsinə basın.
+      Ekran qısayolunu saxlamaq üçün endirilən <strong>BANK-Orbita-App.html</strong> faylını açın və ya brauzer menyusundan <strong>Add to Home screen / Install app</strong> seçin.
     </p>
     <button class="btn btn-green" id="confirmInstallBtn" type="button" onclick="triggerAppInstall()">⬇️ Tətbiqi Yüklə</button>
     <button class="btn btn-outline" type="button" onclick="closeInstallInfo()">Bağla</button>
@@ -865,6 +868,72 @@
   const MAX_LOAN_WON = 5000;
   const OVER_2000_THRESHOLD = 2000;
   const ALL_LOAN_MONTHS = [2, 4, 6, 8, 10, 12];
+
+  function injectFallbackManifest() {
+    const linkEl = document.getElementById("orbitaManifestLink");
+    if (!linkEl) return;
+    const manifestObj = {
+      name: "BANK Orbita",
+      short_name: "BANK Orbita",
+      start_url: window.location.href + (window.location.href.includes("?") ? "&" : "?") + "installed=1",
+      display: "standalone",
+      background_color: "#0b132b",
+      theme_color: "#0b132b",
+      icons: [
+        {
+          src: "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192"><rect width="192" height="192" rx="40" fill="#1d3557"/><text x="50%" y="56%" dominant-baseline="middle" text-anchor="middle" fill="#ff9f1c" font-family="sans-serif" font-size="68" font-weight="900">BO</text></svg>'),
+          sizes: "192x192",
+          type: "image/svg+xml"
+        }
+      ]
+    };
+    const blob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
+    linkEl.href = URL.createObjectURL(blob);
+  }
+
+  function applyInstalledScreenMode() {
+    document.body.classList.add("installed-app-mode");
+    localStorage.setItem("bank_orbita_installed", "1");
+    const topBtn = document.getElementById("installInfoBtn");
+    if (topBtn) topBtn.style.display = "none";
+  }
+
+  function downloadOrbitaAppShortcut() {
+    const targetUrl = window.location.href.split("#")[0];
+    const launcherHtml = `<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BANK Orbita</title>
+  <meta name="theme-color" content="#0b132b" />
+  <style>
+    body{margin:0;background:#0b132b;color:#f8f9fa;font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;text-align:center;}
+    .box{background:#1c2541;border:1px solid rgba(255,255,255,0.14);border-radius:20px;padding:24px;max-width:360px;width:100%;}
+    .badge{display:inline-block;background:linear-gradient(135deg,#3a86ff,#ff9f1c);color:#fff;font-weight:800;padding:6px 14px;border-radius:12px;margin-bottom:14px;}
+    a.btn{display:block;margin-top:16px;background:#16a34a;color:#fff;text-decoration:none;font-weight:700;padding:12px 16px;border-radius:12px;}
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="badge">BANK ORBİTA</div>
+    <h2 style="margin:0 0 8px;">Tətbiq Açılır...</h2>
+    <p style="margin:0;color:#a8b2d1;font-size:14px;">BANK Orbita tətbiqinə yönləndirilirsiniz.</p>
+    <a class="btn" href="${targetUrl}">BANK Orbita-nı Aç</a>
+  </div>
+  <script>window.location.replace(${JSON.stringify(targetUrl)});<\/script>
+</body>
+</html>`;
+    const blob = new Blob([launcherHtml], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "BANK-Orbita-App.html";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
 
   function formatCardWithHyphens(rawValue) {
     const digits = String(rawValue || "").replace(/\D/g, "").slice(0, 16);
@@ -1393,14 +1462,32 @@
     }
   }
 
+  injectFallbackManifest();
   syncNotificationSoundUI();
   updateCardZeroBackground("");
   initDepositDateBounds();
   updateLoanSearchPreview();
 
+  const urlParams = new URLSearchParams(window.location.search);
+  if (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true ||
+    localStorage.getItem("bank_orbita_installed") === "1" ||
+    urlParams.get("installed") === "1"
+  ) {
+    applyInstalledScreenMode();
+  }
+
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    applyInstalledScreenMode();
+    closeInstallInfo();
+    showToast("✅ BANK Orbita tətbiqi ekrana əlavə olundu!");
   });
 
   function openInstallInfo() {
@@ -1413,18 +1500,23 @@
 
   async function triggerAppInstall() {
     if (deferredInstallPrompt) {
-      deferredInstallPrompt.prompt();
-      const choice = await deferredInstallPrompt.userChoice;
+      const promptEvent = deferredInstallPrompt;
       deferredInstallPrompt = null;
+      promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      downloadOrbitaAppShortcut();
+      applyInstalledScreenMode();
       closeInstallInfo();
       if (choice && choice.outcome === "accepted") {
-        showToast("🎉 BANK Orbita tətbiqi yüklənir!");
+        showToast("✅ BANK Orbita tətbiqi endirildi və ekranda görünür!");
       } else {
-        showToast("Yükləmə ləğv edildi.");
+        showToast("✅ BANK-Orbita-App.html endirildi və tətbiq ekranı açıldı!");
       }
     } else {
+      downloadOrbitaAppShortcut();
+      applyInstalledScreenMode();
       closeInstallInfo();
-      showToast("Brauzer menyusundan «Add to Home screen / Install app» seçin!");
+      showToast("✅ BANK-Orbita-App.html endirildi və ekranda tətbiq rejimi açıldı!");
     }
   }
 

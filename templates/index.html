@@ -231,6 +231,18 @@
       letter-spacing: 1px;
       color: rgba(255, 255, 255, 0.96);
       white-space: nowrap;
+      background: transparent;
+      border: none;
+      padding: 0;
+      margin: 0;
+      width: 100%;
+      outline: none;
+    }
+    .card-zero-ghost {
+      color: rgba(255, 255, 255, 0.36);
+    }
+    .card-digit-typed {
+      color: #ffffff;
     }
     .card-mini-actions {
       display: flex;
@@ -294,6 +306,34 @@
       color: #fff;
       font-size: 15px;
       margin-bottom: 12px;
+    }
+    .card-overlay-wrap {
+      position: relative;
+      margin-bottom: 12px;
+    }
+    .card-overlay-wrap input {
+      margin-bottom: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      letter-spacing: 1px;
+      color: transparent;
+      caret-color: #ffffff;
+      background: #0f172a;
+      position: relative;
+      z-index: 2;
+    }
+    .card-overlay-display {
+      position: absolute;
+      inset: 0;
+      padding: 12px;
+      border-radius: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 15px;
+      letter-spacing: 1px;
+      display: flex;
+      align-items: center;
+      pointer-events: none;
+      z-index: 1;
+      white-space: pre;
     }
     input[type="date"] {
       color-scheme: dark;
@@ -570,7 +610,7 @@
         </div>
         <div class="muted" style="color:#e2e8f0; position:relative; z-index:1;">İstifadəçi: <strong id="uName">-</strong></div>
         <div class="orbita-card-number-row">
-          <span class="orbita-card-number" id="uCardNum">7388-1023-6053-2026</span>
+          <div class="orbita-card-number" id="uCardNum" data-raw="">0000-0000-0000-0000</div>
           <div class="card-mini-actions">
             <button class="card-mini-btn" id="lockCardBtn" type="button" onclick="toggleCardLock()" title="Kartı kilidlə/aç">🔒 Kilidlə</button>
           </div>
@@ -616,7 +656,10 @@
         <label for="transferName">WON"U ALAN ŞƏXS</label>
         <input id="transferName" type="text" placeholder="WON&quot;U ALAN ŞƏXS" />
         <label for="transferCard">KARTIN NÖMRƏSİ</label>
-        <input id="transferCard" type="text" inputmode="numeric" maxlength="19" placeholder="7388-1023-0000-0000" oninput="onTransferCardInput(this)" />
+        <div class="card-overlay-wrap">
+          <div class="card-overlay-display" id="transferCardOverlay">0000-0000-0000-0000</div>
+          <input id="transferCard" type="text" inputmode="numeric" maxlength="19" aria-label="KARTIN NÖMRƏSİ" oninput="onTransferCardInput(this)" />
+        </div>
         <label for="transferAmt">MƏBLƏĞ</label>
         <input id="transferAmt" type="number" min="1" step="0.01" placeholder="MƏBLƏĞ" />
         <button class="btn" type="button" onclick="sendWonTransfer()">WON GÖNDƏR</button>
@@ -832,6 +875,38 @@
   const OVER_2000_THRESHOLD = 2000;
   const ALL_LOAN_MONTHS = [2, 4, 6, 8, 10, 12];
 
+  function buildZeroReplacedCardString(digitsOnly) {
+    const clean = String(digitsOnly || "").replace(/\D/g, "").slice(0, 16);
+    const padded = clean.padEnd(16, "0");
+    const groups = padded.match(/.{1,4}/g) || ["0000", "0000", "0000", "0000"];
+    return groups.join("-");
+  }
+
+  function renderZeroReplacedCardHtml(digitsOnly) {
+    const clean = String(digitsOnly || "").replace(/\D/g, "").slice(0, 16);
+    const padded = clean.padEnd(16, "0");
+    let html = "";
+    for (let i = 0; i < 16; i++) {
+      if (i > 0 && i % 4 === 0) {
+        html += "-";
+      }
+      const ch = padded[i];
+      if (i < clean.length) {
+        html += `<span class="card-digit-typed">${ch}</span>`;
+      } else {
+        html += `<span class="card-zero-ghost">${ch}</span>`;
+      }
+    }
+    return html;
+  }
+
+  function setCardDisplayElement(el, rawDigits) {
+    if (!el) return;
+    const clean = String(rawDigits || "").replace(/\D/g, "").slice(0, 16);
+    el.dataset.raw = clean;
+    el.innerHTML = renderZeroReplacedCardHtml(clean);
+  }
+
   function formatCardWithHyphens(rawValue) {
     const digits = String(rawValue || "").replace(/\D/g, "").slice(0, 16);
     const groups = digits.match(/.{1,4}/g);
@@ -840,7 +915,12 @@
 
   function onTransferCardInput(inputEl) {
     if (!inputEl) return;
-    inputEl.value = formatCardWithHyphens(inputEl.value);
+    const formatted = formatCardWithHyphens(inputEl.value);
+    inputEl.value = formatted;
+    const overlay = document.getElementById("transferCardOverlay");
+    if (overlay) {
+      overlay.innerHTML = renderZeroReplacedCardHtml(formatted);
+    }
   }
 
   function getAllowedLoanMonths(amount) {
@@ -1508,32 +1588,21 @@
     }
   }
 
-  function formatOrbitaCardNumber(name) {
-    let h1 = 0;
-    let h2 = 0;
-    let h3 = 0;
-    for (let i = 0; i < name.length; i++) {
-      const ch = name.charCodeAt(i);
-      h1 = (h1 * 31 + ch) % 9000;
-      h2 = (h2 * 37 + ch * 3) % 9000;
-      h3 = (h3 * 41 + ch * 7) % 9000;
+  function extractOrbitaCardDigits(u, name) {
+    const rawFromServer = String((u && (u.card_number || u.card_no || u.card)) || "").replace(/\D/g, "");
+    if (rawFromServer.length === 16) {
+      return rawFromServer;
     }
-    const block2 = String(1000 + h1).slice(-4);
-    const block3 = String(1000 + h2).slice(-4);
-    const block4 = String(1000 + h3).slice(-4);
-    return `7388-${block2}-${block3}-${block4}`;
+    return "";
   }
 
   function maskCardFirstLast4(cardOrName) {
     const raw = String(cardOrName || "").trim();
-    let digits = raw.replace(/\D/g, "");
-    if (digits.length < 8 && raw) {
-      digits = formatOrbitaCardNumber(raw).replace(/\D/g, "");
-    }
+    const digits = raw.replace(/\D/g, "");
     if (digits.length >= 8) {
-      return `${digits.slice(0, 4)}-••••-••••-${digits.slice(-4)}`;
+      return `${digits.slice(0, 4)}-0000-0000-${digits.slice(-4)}`;
     }
-    return "7388-••••-••••-0000";
+    return "0000-0000-0000-0000";
   }
 
   function syncCardLockUI(uname) {
@@ -1551,7 +1620,7 @@
 
   function copyOrbitaCardNumber() {
     const el = document.getElementById("uCardNum");
-    const num = el ? el.textContent.trim() : "";
+    const num = el ? buildZeroReplacedCardString(el.dataset.raw || "") : "0000-0000-0000-0000";
     if (!num) return;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(num).then(() => {
@@ -1599,7 +1668,7 @@
 
     document.getElementById("uName").textContent = uname;
     const cardNumEl = document.getElementById("uCardNum");
-    if (cardNumEl) cardNumEl.textContent = formatOrbitaCardNumber(uname);
+    if (cardNumEl) setCardDisplayElement(cardNumEl, extractOrbitaCardDigits(u, uname));
     document.getElementById("uBalance").textContent = wonBal.toFixed(2);
     document.getElementById("uOrbitaPts").textContent = orbitaPts.toFixed(2);
     document.getElementById("uLoanRem").textContent = loanRem.toFixed(2) + " WON";
@@ -1996,12 +2065,9 @@
       ...(formattedCard ? { to_card: formattedCard } : {})
     };
     const displayTarget = recipientName || formattedCard;
-    const cardDigitsForLast4 = cleanDigits
-      ? cleanDigits
-      : (recipientName ? formatOrbitaCardNumber(recipientName).replace(/\D/g, "") : "");
-    const last4Display = cardDigitsForLast4.length >= 4
-      ? `••••-${cardDigitsForLast4.slice(-4)}`
-      : "••••";
+    const last4Display = cleanDigits.length >= 4
+      ? `0000-${cleanDigits.slice(-4)}`
+      : "0000";
     const nowTimeStr = new Date().toLocaleString("az-AZ", {
       year: "numeric",
       month: "2-digit",
@@ -2024,6 +2090,8 @@
       if (out.data) renderApp(out.data);
       document.getElementById("transferName").value = "";
       document.getElementById("transferCard").value = "";
+      const overlay = document.getElementById("transferCardOverlay");
+      if (overlay) overlay.innerHTML = renderZeroReplacedCardHtml("");
       document.getElementById("transferAmt").value = "";
       openTransferReceipt(displayTarget, last4Display, amount, nowTimeStr);
     } catch (e) {
@@ -2099,7 +2167,7 @@
       const amt = Number(tx.amount ?? tx.won ?? 0);
       if (amt <= 0) return;
       const senderName = tx.from_username || tx.sender_name || tx.sender || "Naməlum istifadəçi";
-      const senderCardRaw = tx.from_card || tx.sender_card || senderName;
+      const senderCardRaw = tx.from_card || tx.sender_card || "";
       const maskedCard = maskCardFirstLast4(senderCardRaw);
       const tagKey = "auto_won_in_" + (tx.id || `${senderName}_${amt}_${tx.created_at || idx}`);
       sendAutomaticOrbitaNotification(
@@ -2127,7 +2195,7 @@
       const nameMatch = desc.match(/(?:kimdən|göndərən|from)[:\s-]+([a-zA-Z0-9_.-]+)/i);
       const cardMatch = desc.match(/(?:\d{4}[\s•*-]*){3,4}\d{4}/);
       const senderName = (nameMatch && nameMatch[1]) || desc.split("—")[0]?.trim() || "İstifadəçi";
-      const maskedCard = maskCardFirstLast4((cardMatch && cardMatch[0]) || senderName);
+      const maskedCard = maskCardFirstLast4((cardMatch && cardMatch[0]) || "");
       const tagKey = "auto_won_hist_" + (h.id || `${senderName}_${amt}_${h.created_at || idx}`);
 
       sendAutomaticOrbitaNotification(

@@ -633,7 +633,6 @@
         </div>
       </div>
 
-      <!-- YENİ ƏLAVƏ: Kredit Reytinqi və Gündəlik Bonus -->
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
           <div>
@@ -647,7 +646,6 @@
         <div class="muted" style="font-size:12px;">Kredit ödədikcə statusun yüksəlir və bonuslar artır!</div>
       </div>
 
-      <!-- YENİ ƏLAVƏ: WON GÖNDƏR -->
       <div class="card">
         <h3 style="margin-top:0; font-size:16px;">WON GÖNDƏR</h3>
         <label for="transferName">WON"U ALAN ŞƏXS</label>
@@ -861,6 +859,10 @@
   let notifAudioCtx = null;
   let notifStopTimer = null;
   let activeNotifNodes = [];
+
+  const BRIDGE_CHANNEL_NAME = "orbita_won_bridge_v1";
+  const bankBridgeChannel = ("BroadcastChannel" in window) ? new BroadcastChannel(BRIDGE_CHANNEL_NAME) : null;
+  let lastProcessedBoostTs = 0;
 
   const MAX_LOAN_WON = 5000;
   const OVER_2000_THRESHOLD = 2000;
@@ -1605,6 +1607,133 @@
     }
   }
 
+  // --- ORBİTA WON KÖRPÜSÜ (BANK ORBİTA TƏRƏFİ) ---
+  function readPendingOrbitaBoost(uname) {
+    const activeUser = String(uname || document.getElementById("uName")?.textContent || localStorage.getItem("bank_orbita_user") || "").trim();
+    const candidates = [];
+
+    if (activeUser) {
+      const userRaw = localStorage.getItem("orbita_pending_bank_boost_" + activeUser);
+      if (userRaw) candidates.push({ key: "orbita_pending_bank_boost_" + activeUser, raw: userRaw });
+    }
+
+    const latestRaw = localStorage.getItem("orbita_pending_bank_boost_latest");
+    if (latestRaw) {
+      try {
+        const latestObj = JSON.parse(latestRaw);
+        if (!latestObj.username || !activeUser || latestObj.username === activeUser) {
+          candidates.push({ key: "orbita_pending_bank_boost_latest", raw: latestRaw });
+        }
+      } catch (e) {}
+    }
+
+    for (const item of candidates) {
+      try {
+        const parsed = JSON.parse(item.raw);
+        const amt = Number(parsed && parsed.boostWon ? parsed.boostWon : 0);
+        const ts = Number(parsed && parsed.updatedAt ? parsed.updatedAt : 0);
+        if (Number.isFinite(amt) && amt > 0) {
+          return {
+            amount: Number(amt.toFixed(2)),
+            username: parsed.username || activeUser,
+            updatedAt: ts
+          };
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function clearPendingOrbitaBoost(uname) {
+    const activeUser = String(uname || document.getElementById("uName")?.textContent || localStorage.getItem("bank_orbita_user") || "").trim();
+    if (activeUser) {
+      localStorage.removeItem("orbita_pending_bank_boost_" + activeUser);
+    }
+    const latestRaw = localStorage.getItem("orbita_pending_bank_boost_latest");
+    if (latestRaw) {
+      try {
+        const latestObj = JSON.parse(latestRaw);
+        if (!activeUser || !latestObj.username || latestObj.username === activeUser) {
+          localStorage.removeItem("orbita_pending_bank_boost_latest");
+        }
+      } catch (e) {}
+    }
+  }
+
+  function applyOrbitaWonBridgeBoost(explicitPayload = null) {
+    const activeUser = String(
+      (explicitPayload && explicitPayload.username) ||
+      document.getElementById("uName")?.textContent ||
+      localStorage.getItem("bank_orbita_user") ||
+      ""
+    ).trim();
+
+    const pending = explicitPayload && Number(explicitPayload.boostWon) > 0
+      ? {
+          amount: Number(Number(explicitPayload.boostWon).toFixed(2)),
+          username: explicitPayload.username || activeUser,
+          updatedAt: Number(explicitPayload.updatedAt || Date.now())
+        }
+      : readPendingOrbitaBoost(activeUser);
+
+    if (!pending || pending.amount <= 0) return false;
+    if (pending.updatedAt && pending.updatedAt === lastProcessedBoostTs) return false;
+
+    lastProcessedBoostTs = pending.updatedAt || Date.now();
+    const boostAmt = pending.amount;
+
+    const balEl = document.getElementById("uBalance");
+    const currentBal = Number((parseFloat(balEl ? balEl.textContent : 0) || 0).toFixed(2));
+    const newBal = Number((currentBal + boostAmt).toFixed(2));
+
+    if (balEl) balEl.textContent = newBal.toFixed(2);
+    if (stateData) {
+      const u = stateData.user || stateData;
+      u.won_balance = newBal;
+      if (!Array.isArray(stateData.history)) stateData.history = [];
+      stateData.history.unshift({
+        id: "bridge_" + Date.now(),
+        category: "ORBİTA Körpüsü",
+        amount: boostAmt,
+        description: `ORBİTA tətbiqindən +${boostAmt.toFixed(2)} WON artım balansınıza əlavə olundu.`,
+        created_at: new Date().toLocaleString("az-AZ")
+      });
+    }
+
+    clearPendingOrbitaBoost(pending.username || activeUser);
+
+    if (bankBridgeChannel) {
+      try {
+        bankBridgeChannel.postMessage({
+          type: "ORBITA_BOOST_APPLIED",
+          username: pending.username || activeUser,
+          appliedWon: boostAmt,
+          appliedAt: Date.now()
+        });
+      } catch (e) {}
+    }
+
+    showToast(`⚡ ORBİTA-dan +${boostAmt.toFixed(2)} WON balansınıza əlavə olundu!`);
+    return true;
+  }
+
+  if (bankBridgeChannel) {
+    bankBridgeChannel.onmessage = (ev) => {
+      const msg = ev && ev.data;
+      if (!msg || msg.type !== "ORBITA_WON_BOOST" || !msg.payload) return;
+      applyOrbitaWonBridgeBoost(msg.payload);
+      if (stateData) renderApp(stateData);
+    };
+  }
+
+  window.addEventListener("storage", (ev) => {
+    if (!ev || !ev.key) return;
+    if (ev.key.startsWith("orbita_pending_bank_boost_")) {
+      applyOrbitaWonBridgeBoost();
+      if (stateData) renderApp(stateData);
+    }
+  });
+
   async function loginUser() {
     clearRedAlert();
     const btn = document.getElementById("loginBtn");
@@ -1633,6 +1762,7 @@
       localStorage.setItem("bank_orbita_user", finalName);
       ensureAutoNotificationPermission();
       renderApp(out.data);
+      applyOrbitaWonBridgeBoost();
       showToast("BANK Orbita-ya xoş gəldiniz!");
     } catch (err) {
       showRedAlert("Serverlə əlaqə xətası baş verdi!");
@@ -2071,7 +2201,6 @@
     showToast(out.message || "Əməliyyat tamamlandı.");
   }
 
-  // --- YENİ ƏLAVƏ OLUNAN FUNKSİYALAR ---
   function claimDailyBonus() {
     clearRedAlert();
     const today = new Date().toISOString().slice(0, 10);
@@ -2081,7 +2210,7 @@
       return;
     }
 
-    const bonus = Math.floor(Math.random() * 41) + 10; // 10 - 50 WON arası
+    const bonus = Math.floor(Math.random() * 41) + 10;
     const balEl = document.getElementById("uBalance");
     const currentBal = Number((parseFloat(balEl.textContent) || 0).toFixed(2));
     const newBal = Number((currentBal + bonus).toFixed(2));
@@ -2167,7 +2296,6 @@
     }
   }
 
-  // --- YENİ ƏLAVƏ: Avtomatik bildirişlər (kreditə 1 gün qalmış, əmanət müddəti bitəndə və karta WON daxil olanda) ---
   function ensureAutoNotificationPermission() {
     if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission().catch(() => {});
@@ -2305,7 +2433,9 @@
   }
 
   ensureAutoNotificationPermission();
+  applyOrbitaWonBridgeBoost();
   setInterval(() => {
+    applyOrbitaWonBridgeBoost();
     if (stateData) {
       runAutomaticDueChecks(stateData);
     }
@@ -2316,4 +2446,4 @@
   }
 </script>
 </body>
-                                                             </html>
+          </html>

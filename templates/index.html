@@ -30,9 +30,6 @@
       justify-content: center;
       min-height: 100vh;
     }
-    body.installed-app-mode .install-top-btn {
-      display: none;
-    }
     .app-shell {
       width: 100%;
       max-width: 460px;
@@ -80,6 +77,9 @@
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
     .dots-btn {
       background: var(--card-2);
@@ -831,11 +831,8 @@
 <div class="modal-backdrop" id="installModal">
   <div class="modal-card">
     <h3 style="margin-top:0;">📲 BANK Orbita Tətbiqini Yüklə</h3>
-    <p style="font-size:13.5px; line-height:1.55; margin:0 0 10px; color:#e2e8f0;">
-      <strong>Tətbiqi Yüklə</strong> düyməsinə basdıqda tətbiq quraşdırma/qısayol paketini avtomatik endirir və ekranda tətbiq görünüşünü açır.
-    </p>
-    <p style="font-size:13px; line-height:1.5; margin:0 0 14px; color:var(--muted);">
-      Ekran qısayolunu saxlamaq üçün endirilən <strong>BANK-Orbita-App.html</strong> faylını açın və ya brauzer menyusundan <strong>Add to Home screen / Install app</strong> seçin.
+    <p style="font-size:13.5px; line-height:1.55; margin:0 0 14px; color:#e2e8f0;">
+      Aşağıdakı <strong>Tətbiqi Yüklə</strong> düyməsinə basdıqda tətbiq avtomatik endirilir və ekranda quraşdırılır.
     </p>
     <button class="btn btn-green" id="confirmInstallBtn" type="button" onclick="triggerAppInstall()">⬇️ Tətbiqi Yüklə</button>
     <button class="btn btn-outline" type="button" onclick="closeInstallInfo()">Bağla</button>
@@ -875,7 +872,7 @@
     const manifestObj = {
       name: "BANK Orbita",
       short_name: "BANK Orbita",
-      start_url: window.location.href + (window.location.href.includes("?") ? "&" : "?") + "installed=1",
+      start_url: window.location.href,
       display: "standalone",
       background_color: "#0b132b",
       theme_color: "#0b132b",
@@ -889,13 +886,6 @@
     };
     const blob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
     linkEl.href = URL.createObjectURL(blob);
-  }
-
-  function applyInstalledScreenMode() {
-    document.body.classList.add("installed-app-mode");
-    localStorage.setItem("bank_orbita_installed", "1");
-    const topBtn = document.getElementById("installInfoBtn");
-    if (topBtn) topBtn.style.display = "none";
   }
 
   function downloadOrbitaAppShortcut() {
@@ -1462,21 +1452,12 @@
     }
   }
 
+  localStorage.removeItem("bank_orbita_installed");
   injectFallbackManifest();
   syncNotificationSoundUI();
   updateCardZeroBackground("");
   initDepositDateBounds();
   updateLoanSearchPreview();
-
-  const urlParams = new URLSearchParams(window.location.search);
-  if (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    window.navigator.standalone === true ||
-    localStorage.getItem("bank_orbita_installed") === "1" ||
-    urlParams.get("installed") === "1"
-  ) {
-    applyInstalledScreenMode();
-  }
 
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
@@ -1485,7 +1466,6 @@
 
   window.addEventListener("appinstalled", () => {
     deferredInstallPrompt = null;
-    applyInstalledScreenMode();
     closeInstallInfo();
     showToast("✅ BANK Orbita tətbiqi ekrana əlavə olundu!");
   });
@@ -1504,19 +1484,17 @@
       deferredInstallPrompt = null;
       promptEvent.prompt();
       const choice = await promptEvent.userChoice;
-      downloadOrbitaAppShortcut();
-      applyInstalledScreenMode();
       closeInstallInfo();
       if (choice && choice.outcome === "accepted") {
-        showToast("✅ BANK Orbita tətbiqi endirildi və ekranda görünür!");
+        showToast("✅ BANK Orbita tətbiqi quraşdırılır!");
       } else {
-        showToast("✅ BANK-Orbita-App.html endirildi və tətbiq ekranı açıldı!");
+        downloadOrbitaAppShortcut();
+        showToast("✅ BANK-Orbita-App.html endirildi!");
       }
     } else {
       downloadOrbitaAppShortcut();
-      applyInstalledScreenMode();
       closeInstallInfo();
-      showToast("✅ BANK-Orbita-App.html endirildi və ekranda tətbiq rejimi açıldı!");
+      showToast("✅ BANK-Orbita-App.html endirildi!");
     }
   }
 
@@ -2338,4 +2316,4 @@
   }
 </script>
 </body>
-  </html>
+                                                             </html>

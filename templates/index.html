@@ -379,6 +379,23 @@
       overflow-y: auto;
       border: 1px solid rgba(255,255,255,0.15);
     }
+    .receipt-box {
+      background: var(--card-2);
+      border: 1px dashed rgba(255,255,255,0.25);
+      border-radius: 14px;
+      padding: 14px;
+      margin: 12px 0;
+    }
+    .receipt-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.07);
+      font-size: 13.5px;
+      gap: 10px;
+    }
+    .receipt-row:last-child { border-bottom: none; }
     .history-item {
       padding: 10px 12px;
       border-radius: 12px;
@@ -625,6 +642,33 @@
   </div>
 </div>
 
+<div class="modal-backdrop" id="receiptModal">
+  <div class="modal-card">
+    <h3 style="margin-top:0;">🧾 Köçürmə Qəbzi</h3>
+    <p class="muted" style="margin-top:0;">WON köçürməsi uğurla icra olundu.</p>
+    <div class="receipt-box">
+      <div class="receipt-row">
+        <span class="muted">Alan şəxs</span>
+        <strong id="recRecipient">-</strong>
+      </div>
+      <div class="receipt-row">
+        <span class="muted">Kartın son 4 rəqəmi</span>
+        <strong id="recLast4">••••</strong>
+      </div>
+      <div class="receipt-row">
+        <span class="muted">Məbləğ</span>
+        <strong id="recAmount" style="color:#4ade80;">0.00 WON</strong>
+      </div>
+      <div class="receipt-row">
+        <span class="muted">Vaxt</span>
+        <strong id="recTime">-</strong>
+      </div>
+    </div>
+    <button class="btn btn-green" type="button" onclick="shareTransferReceipt()">📤 Qəbzi paylaş</button>
+    <button class="btn btn-outline" type="button" onclick="closeTransferReceipt()">Bağla</button>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="installModal">
   <div class="modal-card">
     <h3 style="margin-top:0;">📲 BANK Orbita Tətbiqini Yüklə</h3>
@@ -658,6 +702,7 @@
   let currentWonValue = 0;
   let deferredInstallPrompt = null;
   let isCardLocked = false;
+  let lastTransferReceipt = null;
   let notificationSoundEnabled = localStorage.getItem("orbita_notif_sound") !== "0";
   let notifAudioCtx = null;
   let notifStopTimer = null;
@@ -889,6 +934,52 @@
 
   function closeTerms() {
     document.getElementById("termsModal").classList.remove("open");
+  }
+
+  function openTransferReceipt(recipient, last4, amount, timeStr) {
+    lastTransferReceipt = { recipient, last4, amount, timeStr };
+    document.getElementById("recRecipient").textContent = recipient;
+    document.getElementById("recLast4").textContent = last4;
+    document.getElementById("recAmount").textContent = `${Number(amount).toFixed(2)} WON`;
+    document.getElementById("recTime").textContent = timeStr;
+    document.getElementById("receiptModal").classList.add("open");
+  }
+
+  function closeTransferReceipt() {
+    document.getElementById("receiptModal").classList.remove("open");
+  }
+
+  async function shareTransferReceipt() {
+    if (!lastTransferReceipt) return;
+    const { recipient, last4, amount, timeStr } = lastTransferReceipt;
+    const text = [
+      "BANK Orbita — Köçürmə Qəbzi",
+      `Alan şəxs: ${recipient}`,
+      `Kartın son 4 rəqəmi: ${last4}`,
+      `Məbləğ: ${Number(amount).toFixed(2)} WON`,
+      `Vaxt: ${timeStr}`
+    ].join("\n");
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: "BANK Orbita — Köçürmə Qəbzi",
+          text
+        });
+        return;
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
+      }
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("📋 Qəbz mətni kopyalandı!");
+        return;
+      } catch (e) {}
+    }
+    showToast(text);
   }
 
   function switchSec(secId, btn) {
@@ -1401,6 +1492,19 @@
       ...(formattedCard ? { to_card: formattedCard } : {})
     };
     const displayTarget = recipientName || formattedCard;
+    const cardDigitsForLast4 = cleanDigits
+      ? cleanDigits
+      : (recipientName ? formatOrbitaCardNumber(recipientName).replace(/\D/g, "") : "");
+    const last4Display = cardDigitsForLast4.length >= 4
+      ? `•••• ${cardDigitsForLast4.slice(-4)}`
+      : "••••";
+    const nowTimeStr = new Date().toLocaleString("az-AZ", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
 
     try {
       const res = await fetch("/api/transfer", {
@@ -1417,7 +1521,7 @@
       document.getElementById("transferName").value = "";
       document.getElementById("transferCard").value = "";
       document.getElementById("transferAmt").value = "";
-      showToast(out.message || `${displayTarget} ünvanına ${amount} WON göndərildi!`);
+      openTransferReceipt(displayTarget, last4Display, amount, nowTimeStr);
     } catch (e) {
       showRedAlert("Köçürmə zamanı xəta baş verdi!");
     }

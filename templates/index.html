@@ -228,7 +228,7 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 15px;
       font-weight: 700;
-      letter-spacing: 1.5px;
+      letter-spacing: 1px;
       color: rgba(255, 255, 255, 0.96);
       white-space: nowrap;
     }
@@ -570,7 +570,7 @@
         </div>
         <div class="muted" style="color:#e2e8f0; position:relative; z-index:1;">İstifadəçi: <strong id="uName">-</strong></div>
         <div class="orbita-card-number-row">
-          <span class="orbita-card-number" id="uCardNum">7388 4921 6053 2026</span>
+          <span class="orbita-card-number" id="uCardNum">7388-1023-6053-2026</span>
           <div class="card-mini-actions">
             <button class="card-mini-btn" id="lockCardBtn" type="button" onclick="toggleCardLock()" title="Kartı kilidlə/aç">🔒 Kilidlə</button>
           </div>
@@ -615,8 +615,8 @@
         <h3 style="margin-top:0; font-size:16px;">WON GÖNDƏR</h3>
         <label for="transferName">WON"U ALAN ŞƏXS</label>
         <input id="transferName" type="text" placeholder="WON&quot;U ALAN ŞƏXS" />
-        <label for="transferCard">KARIN NÖMRƏSİ</label>
-        <input id="transferCard" type="text" maxlength="19" placeholder="KARIN NÖMRƏSİ" />
+        <label for="transferCard">KARTIN NÖMRƏSİ</label>
+        <input id="transferCard" type="text" inputmode="numeric" maxlength="19" placeholder="7388-1023-0000-0000" oninput="onTransferCardInput(this)" />
         <label for="transferAmt">MƏBLƏĞ</label>
         <input id="transferAmt" type="number" min="1" step="0.01" placeholder="MƏBLƏĞ" />
         <button class="btn" type="button" onclick="sendWonTransfer()">WON GÖNDƏR</button>
@@ -831,6 +831,17 @@
   const MAX_LOAN_WON = 5000;
   const OVER_2000_THRESHOLD = 2000;
   const ALL_LOAN_MONTHS = [2, 4, 6, 8, 10, 12];
+
+  function formatCardWithHyphens(rawValue) {
+    const digits = String(rawValue || "").replace(/\D/g, "").slice(0, 16);
+    const groups = digits.match(/.{1,4}/g);
+    return groups ? groups.join("-") : "";
+  }
+
+  function onTransferCardInput(inputEl) {
+    if (!inputEl) return;
+    inputEl.value = formatCardWithHyphens(inputEl.value);
+  }
 
   function getAllowedLoanMonths(amount) {
     const amt = Number(amount) || 0;
@@ -1510,7 +1521,7 @@
     const block2 = String(1000 + h1).slice(-4);
     const block3 = String(1000 + h2).slice(-4);
     const block4 = String(1000 + h3).slice(-4);
-    return `7388 ${block2} ${block3} ${block4}`;
+    return `7388-${block2}-${block3}-${block4}`;
   }
 
   function maskCardFirstLast4(cardOrName) {
@@ -1520,9 +1531,9 @@
       digits = formatOrbitaCardNumber(raw).replace(/\D/g, "");
     }
     if (digits.length >= 8) {
-      return `${digits.slice(0, 4)} •••• •••• ${digits.slice(-4)}`;
+      return `${digits.slice(0, 4)}-••••-••••-${digits.slice(-4)}`;
     }
-    return "7388 •••• •••• 0000";
+    return "7388-••••-••••-0000";
   }
 
   function syncCardLockUI(uname) {
@@ -1964,12 +1975,12 @@
     const amount = Number(parseFloat(rawAmt).toFixed(2));
 
     if (!recipientName && !cleanDigits) {
-      showRedAlert("WON'U ALAN ŞƏXS və ya KARIN NÖMRƏSİ daxil edin!");
+      showRedAlert("WON'U ALAN ŞƏXS və ya KARTIN NÖMRƏSİ daxil edin!");
       return;
     }
 
     if (cleanDigits && cleanDigits.length !== 16) {
-      showRedAlert("KARIN NÖMRƏSİ tam 16 rəqəmdən ibarət olmalıdır!");
+      showRedAlert("KARTIN NÖMRƏSİ tam 16 rəqəmdən ibarət olmalıdır!");
       return;
     }
 
@@ -1978,7 +1989,7 @@
       return;
     }
 
-    const formattedCard = cleanDigits ? cleanDigits.replace(/(\d{4})(?=\d)/g, "$1 ").trim() : "";
+    const formattedCard = cleanDigits ? formatCardWithHyphens(cleanDigits) : "";
     const payloadBody = {
       amount,
       ...(recipientName ? { to_username: recipientName } : {}),
@@ -1989,7 +2000,7 @@
       ? cleanDigits
       : (recipientName ? formatOrbitaCardNumber(recipientName).replace(/\D/g, "") : "");
     const last4Display = cardDigitsForLast4.length >= 4
-      ? `•••• ${cardDigitsForLast4.slice(-4)}`
+      ? `••••-${cardDigitsForLast4.slice(-4)}`
       : "••••";
     const nowTimeStr = new Date().toLocaleString("az-AZ", {
       year: "numeric",
@@ -2169,4 +2180,4 @@
   }
 </script>
 </body>
-          </html>
+            </html>

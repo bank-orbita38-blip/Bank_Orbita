@@ -868,6 +868,28 @@
   const OVER_2000_THRESHOLD = 2000;
   const ALL_LOAN_MONTHS = [2, 4, 6, 8, 10, 12];
 
+  function broadcastBankBalanceToOrbita(uname, wonVal) {
+    const activeUser = String(uname || document.getElementById("uName")?.textContent || localStorage.getItem("bank_orbita_user") || "").trim();
+    const cleanWon = Number(parseFloat(wonVal ?? document.getElementById("uBalance")?.textContent ?? 0) || 0);
+    if (!activeUser || !Number.isFinite(cleanWon)) return;
+
+    const payload = {
+      username: activeUser,
+      wonBalance: Number(cleanWon.toFixed(2)),
+      updatedAt: Date.now()
+    };
+    try {
+      localStorage.setItem("orbita_bank_sync_" + activeUser, JSON.stringify(payload));
+      localStorage.setItem("orbita_bank_sync_latest", JSON.stringify(payload));
+    } catch (e) {}
+
+    if (bankBridgeChannel) {
+      try {
+        bankBridgeChannel.postMessage({ type: "BANK_WON_BALANCE_UPDATE", payload });
+      } catch (e) {}
+    }
+  }
+
   function injectFallbackManifest() {
     const linkEl = document.getElementById("orbitaManifestLink");
     if (!linkEl) return;
@@ -1607,7 +1629,6 @@
     }
   }
 
-  // --- ORBİTA WON KÖRPÜSÜ (BANK ORBİTA TƏRƏFİ) ---
   function readPendingOrbitaBoost(uname) {
     const activeUser = String(uname || document.getElementById("uName")?.textContent || localStorage.getItem("bank_orbita_user") || "").trim();
     const candidates = [];
@@ -1701,6 +1722,7 @@
     }
 
     clearPendingOrbitaBoost(pending.username || activeUser);
+    broadcastBankBalanceToOrbita(pending.username || activeUser, newBal);
 
     if (bankBridgeChannel) {
       try {
@@ -1763,6 +1785,7 @@
       ensureAutoNotificationPermission();
       renderApp(out.data);
       applyOrbitaWonBridgeBoost();
+      broadcastBankBalanceToOrbita(finalName, document.getElementById("uBalance")?.textContent);
       showToast("BANK Orbita-ya xoş gəldiniz!");
     } catch (err) {
       showRedAlert("Serverlə əlaqə xətası baş verdi!");
@@ -1901,6 +1924,7 @@
 
     updateNitLabels();
     runAutomaticDueChecks(payload);
+    broadcastBankBalanceToOrbita(uname, wonBal);
 
     const hList = document.getElementById("historyList");
     if (!payload.history || payload.history.length === 0) {
@@ -2143,6 +2167,7 @@
       const u = stateData.user || stateData;
       u.won_balance = newBal;
     }
+    broadcastBankBalanceToOrbita(null, newBal);
 
     activeStakeWon = Number((activeStakeWon + amt).toFixed(2));
     nitMultiplier = 1.0;
@@ -2168,6 +2193,7 @@
       const u = stateData.user || stateData;
       u.won_balance = newBal;
     }
+    broadcastBankBalanceToOrbita(null, newBal);
 
     activeStakeWon = 0;
     currentWonValue = 0;
@@ -2220,6 +2246,7 @@
       const u = stateData.user || stateData;
       u.won_balance = newBal;
     }
+    broadcastBankBalanceToOrbita(null, newBal);
 
     localStorage.setItem("orbita_daily_claim", today);
     showToast(`🎉 Təbriklər! +${bonus} WON gündəlik bonus qazandınız!`);
@@ -2434,8 +2461,10 @@
 
   ensureAutoNotificationPermission();
   applyOrbitaWonBridgeBoost();
+  broadcastBankBalanceToOrbita();
   setInterval(() => {
     applyOrbitaWonBridgeBoost();
+    broadcastBankBalanceToOrbita();
     if (stateData) {
       runAutomaticDueChecks(stateData);
     }
@@ -2446,4 +2475,4 @@
   }
 </script>
 </body>
-          </html>
+      </html>

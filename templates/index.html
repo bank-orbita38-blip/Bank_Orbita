@@ -327,6 +327,36 @@
     }
     .stat-pill strong { display: block; font-size: 17px; margin-top: 4px; }
 
+    .dep-progress-wrap {
+      width: 100%;
+      height: 10px;
+      background: #0f172a;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 8px 0 12px;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    .dep-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--green));
+      transition: width 0.3s ease;
+    }
+    .dep-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+      background: rgba(255, 159, 28, 0.16);
+      color: var(--accent-2);
+      margin-bottom: 10px;
+    }
+    .dep-badge.matured {
+      background: rgba(34, 197, 94, 0.18);
+      color: #4ade80;
+    }
+
     .section { display: none; }
     .section.active { display: block; }
 
@@ -571,7 +601,7 @@
       <div class="card">
         <h3 style="margin-top:0;">WON Əmanəti (100 WON və Üzəri)</h3>
         <p class="muted">
-          Hər 100 WON üçün həftə sonu +1 WON (1%) gəlir. Əmanət müddəti 3 aydan çox olmalıdır; bitmə tarixindən sonra əlavə faiz gəlmir.
+          Hər 100 WON üçün həftə sonu +1 WON (1%) gəlir. Əmanət müddəti 3 aydan çox olmalıdır; vaxtından əvvəl çıxarışda 10% cərimə tətbiq olunur.
         </p>
         <label for="depositInput">Yatırılacaq WON (Min: 100, Max: 5000)</label>
         <input id="depositInput" type="number" min="100" max="5000" step="100" placeholder="1000" oninput="onDepositAmountChange()" />
@@ -587,9 +617,20 @@
 
       <div class="card">
         <h3 style="margin-top:0;">Cari Əmanət Statusu</h3>
-        <p>Yatırılan Məbləğ: <strong id="depActiveAmt">0.00 WON</strong></p>
-        <p>Həftəlik Gəlir: <strong id="depActiveGain">0.00 WON</strong></p>
-        <p class="muted">Bitmə tarixi: <strong id="depEndDate" style="color:#f8f9fa;">-</strong></p>
+        <span class="dep-badge" id="depStatusBadge">Əmanət yoxdur</span>
+        <p style="margin:6px 0;">Yatırılan Məbləğ: <strong id="depActiveAmt">0.00 WON</strong></p>
+        <p style="margin:6px 0;">Həftəlik Gəlir: <strong id="depActiveGain">0.00 WON</strong></p>
+        <p style="margin:6px 0;">Toplanmış Faiz Gəliri: <strong id="depAccruedInterest" style="color:#4ade80;">0.00 WON</strong></p>
+        <p class="muted" style="margin:6px 0;">Bitmə tarixi: <strong id="depEndDate" style="color:#f8f9fa;">-</strong></p>
+
+        <div class="dep-progress-wrap">
+          <div class="dep-progress-fill" id="depProgressBar"></div>
+        </div>
+        <p class="muted" id="depPayoutHint" style="margin:0 0 12px; font-size:12.5px;">
+          Aktiv əmanət açıldıqda götürmə və cərimə məlumatı burada görünəcək.
+        </p>
+
+        <button class="btn btn-orange" id="closeDepositBtn" type="button" onclick="closeOrWithdrawDeposit()">Əmanəti Götür / Bağla</button>
       </div>
     </div>
 
@@ -763,6 +804,227 @@
       }
     }
     previewDeposit();
+  }
+
+  function getDepositMetaKey(uname) {
+    return "orbita_deposit_meta_" + (uname || localStorage.getItem("bank_orbita_user") || "guest");
+  }
+
+  function saveDepositMeta(uname, meta) {
+    try {
+      localStorage.setItem(getDepositMetaKey(uname), JSON.stringify(meta));
+    } catch (e) {}
+  }
+
+  function loadDepositMeta(uname) {
+    try {
+      const raw = localStorage.getItem(getDepositMetaKey(uname));
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function clearDepositMeta(uname) {
+    try {
+      localStorage.removeItem(getDepositMetaKey(uname));
+      localStorage.removeItem("orbita_deposit_end_" + (uname || ""));
+    } catch (e) {}
+  }
+
+  function computeDepositMetrics(depAmt, depGain, u, uname) {
+    if (depAmt <= 0) {
+      return {
+        hasDeposit: false,
+        principal: 0,
+        weeklyGain: 0,
+        accruedInterest: 0,
+        isMatured: false,
+        progressPct: 0,
+        penaltyAmount: 0,
+        earlyPayout: 0,
+        maturedPayout: 0,
+        endDateStr: "-"
+      };
+    }
+
+    const meta = loadDepositMeta(uname) || {};
+    const endRaw = u.deposit_end_at || meta.endDate || localStorage.getItem("orbita_deposit_end_" + uname) || "";
+    const startRaw = u.deposit_start_at || meta.startDate || new Date().toISOString();
+
+    const endMs = endRaw ? new Date(String(endRaw).length === 10 ? `${endRaw}T23:59:59` : endRaw).getTime() : NaN;
+    const startMs = new Date(startRaw).getTime();
+    const nowMs = Date.now();
+    const effectiveNowMs = Number.isFinite(endMs) && nowMs > endMs ? endMs : nowMs;
+
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+    const elapsedWeeks = Number.isFinite(startMs) && effectiveNowMs > startMs
+      ? Math.max(0, Math.floor((effectiveNowMs - startMs) / weekMs))
+      : 0;
+
+    const effectiveWeeklyGain = depGain > 0 ? depGain : Number(((depAmt / 100) * 1).toFixed(2));
+    const maxWeeks = Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
+      ? Math.max(1, Math.floor((endMs - startMs) / weekMs))
+      : elapsedWeeks;
+
+    const countedWeeks = Math.min(elapsedWeeks, maxWeeks);
+    const accruedInterest = Number((countedWeeks * effectiveWeeklyGain).toFixed(2));
+    const isMatured = Number.isFinite(endMs) ? nowMs >= endMs : false;
+
+    let progressPct = 0;
+    if (isMatured) {
+      progressPct = 100;
+    } else if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
+      progressPct = Math.min(99, Math.max(3, Math.round(((nowMs - startMs) / (endMs - startMs)) * 100)));
+    }
+
+    const penaltyAmount = Number((depAmt * 0.10).toFixed(2));
+    const earlyPayout = Number(Math.max(0, depAmt - penaltyAmount).toFixed(2));
+    const maturedPayout = Number((depAmt + accruedInterest).toFixed(2));
+
+    return {
+      hasDeposit: true,
+      principal: depAmt,
+      weeklyGain: effectiveWeeklyGain,
+      accruedInterest,
+      isMatured,
+      progressPct,
+      penaltyAmount,
+      earlyPayout,
+      maturedPayout,
+      endDateStr: endRaw ? String(endRaw).slice(0, 10) : "-"
+    };
+  }
+
+  function updateDepositStatusCard(depAmt, depGain, u, uname) {
+    const m = computeDepositMetrics(depAmt, depGain, u, uname);
+    const badge = document.getElementById("depStatusBadge");
+    const accruedEl = document.getElementById("depAccruedInterest");
+    const barEl = document.getElementById("depProgressBar");
+    const hintEl = document.getElementById("depPayoutHint");
+    const btnEl = document.getElementById("closeDepositBtn");
+
+    if (accruedEl) accruedEl.textContent = `+${m.accruedInterest.toFixed(2)} WON`;
+    if (barEl) barEl.style.width = `${m.progressPct}%`;
+    document.getElementById("depEndDate").textContent = m.endDateStr;
+
+    if (!m.hasDeposit) {
+      if (badge) {
+        badge.textContent = "Əmanət yoxdur";
+        badge.classList.remove("matured");
+      }
+      if (hintEl) {
+        hintEl.textContent = "Aktiv əmanət açıldıqda müddət sonu gəlir və ya 10% vaxtından əvvəl cərimə məlumatı burada görünəcək.";
+      }
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.style.opacity = "0.55";
+        btnEl.textContent = "Əmanəti Götür / Bağla";
+      }
+      return;
+    }
+
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.style.opacity = "1";
+    }
+
+    if (m.isMatured) {
+      if (badge) {
+        badge.textContent = "✅ Müddət bitib — Tam çıxarış aktivdir";
+        badge.classList.add("matured");
+      }
+      if (hintEl) {
+        hintEl.textContent = `Cərimə yoxdur! Balansa qaytarılacaq: ${m.maturedPayout.toFixed(2)} WON (${m.principal.toFixed(2)} əsas + ${m.accruedInterest.toFixed(2)} faiz).`;
+      }
+      if (btnEl) {
+        btnEl.className = "btn btn-green";
+        btnEl.textContent = `Əmanəti Götür (${m.maturedPayout.toFixed(2)} WON)`;
+      }
+    } else {
+      if (badge) {
+        badge.textContent = `⏳ Davam edir (${m.progressPct}% vaxt keçib)`;
+        badge.classList.remove("matured");
+      }
+      if (hintEl) {
+        hintEl.textContent = `Vaxtından əvvəl bağlasanız 10% cərimə (-${m.penaltyAmount.toFixed(2)} WON) çıxılacaq və balansa ${m.earlyPayout.toFixed(2)} WON qaytarılacaq.`;
+      }
+      if (btnEl) {
+        btnEl.className = "btn btn-orange";
+        btnEl.textContent = `Əmanəti Bağla (-10% cərimə → ${m.earlyPayout.toFixed(2)} WON)`;
+      }
+    }
+  }
+
+  async function closeOrWithdrawDeposit() {
+    clearRedAlert();
+    if (isCardLocked) {
+      showRedAlert("Kartınız kilidlidir! Əməliyyat üçün əvvəlcə kartı açın.");
+      return;
+    }
+
+    const u = (stateData && (stateData.user || stateData)) || {};
+    const uname = u.username || document.getElementById("uName")?.textContent || localStorage.getItem("bank_orbita_user") || "guest";
+    const depAmt = Number(u.deposit_amount ?? parseFloat(document.getElementById("depActiveAmt")?.textContent) ?? 0);
+    const depGain = Number(u.deposit_weekly_gain ?? parseFloat(document.getElementById("depActiveGain")?.textContent) ?? 0);
+
+    if (depAmt <= 0) {
+      showRedAlert("Götürüləcək və ya bağlanacaq aktiv əmanət yoxdur!");
+      return;
+    }
+
+    const m = computeDepositMetrics(depAmt, depGain, u, uname);
+    const finalPayout = m.isMatured ? m.maturedPayout : m.earlyPayout;
+
+    let apiOk = false;
+    let serverData = null;
+    try {
+      const res = await fetch("/api/deposit/close", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          early: !m.isMatured,
+          penalty_rate: m.isMatured ? 0 : 0.10,
+          payout: finalPayout
+        })
+      });
+      const out = await res.json();
+      if (out && out.ok) {
+        apiOk = true;
+        serverData = out.data;
+      }
+    } catch (e) {}
+
+    clearDepositMeta(uname);
+
+    if (serverData) {
+      const targetUser = serverData.user || serverData;
+      if (Number(targetUser.deposit_amount ?? 0) > 0) {
+        const currentBal = Number((parseFloat(document.getElementById("uBalance").textContent) || 0).toFixed(2));
+        targetUser.won_balance = Number((currentBal + finalPayout).toFixed(2));
+        targetUser.deposit_amount = 0;
+        targetUser.deposit_weekly_gain = 0;
+        targetUser.deposit_end_at = "";
+      }
+      renderApp(serverData);
+    } else {
+      const balEl = document.getElementById("uBalance");
+      const currentBal = Number((parseFloat(balEl.textContent) || 0).toFixed(2));
+      const newBal = Number((currentBal + finalPayout).toFixed(2));
+      balEl.textContent = newBal.toFixed(2);
+      u.won_balance = newBal;
+      u.deposit_amount = 0;
+      u.deposit_weekly_gain = 0;
+      u.deposit_end_at = "";
+      renderApp(stateData || { user: u, history: [] });
+    }
+
+    if (m.isMatured) {
+      showToast(`✅ Əmanət götürüldü! Balansınıza ${finalPayout.toFixed(2)} WON əlavə olundu.`);
+    } else {
+      showToast(`⚠️ 10% cərimə (-${m.penaltyAmount.toFixed(2)} WON) çıxıldı, ${finalPayout.toFixed(2)} WON balansa qaytarıldı.`);
+    }
+    if (apiOk) clearRedAlert();
   }
 
   function syncNotificationSoundUI() {
@@ -988,7 +1250,10 @@
     document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
     if (btn) btn.classList.add("active");
     if (secId === "sec-nitkoin") drawNitChart();
-    if (secId === "sec-deposit") initDepositDateBounds();
+    if (secId === "sec-deposit") {
+      initDepositDateBounds();
+      if (stateData) renderApp(stateData);
+    }
   }
 
   async function loginUser() {
@@ -1107,8 +1372,11 @@
     const loanWeeksLeft = Number(u.loan_weeks_left ?? (loanRem > 0 ? 4 : 0));
     const depAmt = Number(u.deposit_amount ?? 0);
     const depGain = Number(u.deposit_weekly_gain ?? 0);
+    const savedMeta = loadDepositMeta(uname);
     const savedDepEnd = localStorage.getItem("orbita_deposit_end_" + uname);
-    const displayEndDate = u.deposit_end_at ? String(u.deposit_end_at).slice(0, 10) : (savedDepEnd || "-");
+    const displayEndDate = u.deposit_end_at
+      ? String(u.deposit_end_at).slice(0, 10)
+      : ((savedMeta && savedMeta.endDate) || savedDepEnd || "-");
 
     document.getElementById("authScreen").style.display = "none";
     document.getElementById("mainScreen").style.display = "block";
@@ -1150,6 +1418,7 @@
     document.getElementById("depActiveAmt").textContent = depAmt.toFixed(2) + " WON";
     document.getElementById("depActiveGain").textContent = depGain.toFixed(2) + " WON";
     document.getElementById("depEndDate").textContent = displayEndDate;
+    updateDepositStatusCard(depAmt, depGain, u, uname);
 
     updateNitLabels();
     runAutomaticDueChecks(payload);
@@ -1275,9 +1544,14 @@
 
     const activeUser = (out.data && (out.data.user || out.data)) || {};
     const uname = activeUser.username || document.getElementById("uName")?.textContent || localStorage.getItem("bank_orbita_user") || "guest";
+    const startIso = activeUser.deposit_start_at || new Date().toISOString();
     localStorage.setItem("orbita_deposit_end_" + uname, chosenEndDate);
+    saveDepositMeta(uname, { startDate: startIso, endDate: chosenEndDate, principal: amount });
     if (!activeUser.deposit_end_at) {
       activeUser.deposit_end_at = chosenEndDate;
+    }
+    if (!activeUser.deposit_start_at) {
+      activeUser.deposit_start_at = startIso;
     }
 
     renderApp(out.data);
@@ -1675,4 +1949,4 @@
   }
 </script>
 </body>
-            </html>
+  </html>
